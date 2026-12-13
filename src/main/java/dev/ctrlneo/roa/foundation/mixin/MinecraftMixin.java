@@ -1,10 +1,7 @@
 package dev.ctrlneo.roa.foundation.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
-import dev.ctrlneo.roa.foundation.RoaDataComponents;
 import dev.ctrlneo.roa.foundation.RoaPackets;
-import dev.ctrlneo.roa.foundation.client.AdsStateManager;
-import dev.ctrlneo.roa.foundation.client.GunAnimationStateManager;
 import dev.ctrlneo.roa.foundation.items.GunItem;
 import dev.ctrlneo.roa.foundation.network.packets.FireGunPacket;
 import net.minecraft.client.Minecraft;
@@ -33,20 +30,8 @@ public abstract class MinecraftMixin {
      */
     @Inject(method = "startAttack", at = @At("HEAD"), cancellable = true)
     private void onLeftClick(CallbackInfoReturnable<Boolean> cir) {
-        if (player != null && player.getMainHandItem().getItem() instanceof GunItem gunItem) {
-            // Check if gun has ammo before playing animation
-            var magazine = player.getMainHandItem().get(RoaDataComponents.GUN_MAGAZINE.get());
-            boolean hasAmmo = magazine != null && magazine.currentAmmo() > 0;
-            
-            // Send single fire packet
-            // The server will check fire mode and handle accordingly
+        if (player != null && player.getMainHandItem().getItem() instanceof GunItem) {
             RoaPackets.sendToServer(new FireGunPacket(InteractionHand.MAIN_HAND, true));
-            
-            // Only play fire animation if gun has ammo
-            if (hasAmmo) {
-                boolean isAiming = AdsStateManager.isPlayerAiming();
-                GunAnimationStateManager.notifyFire(player, player.getMainHandItem(), gunItem, isAiming);
-            }
 
             // Cancel vanilla attack
             cir.setReturnValue(false);

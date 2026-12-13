@@ -23,10 +23,13 @@ public class RoaItemRenderers {
 
     public static List<Entry> RENDERERS = new ArrayList<>();
 
+    public static void registerIdentities() {
+        RENDERERS.forEach(entry -> AzIdentityRegistry.register(entry.mainItem.get()));
+    }
+
     public static void register() {
         RENDERERS.forEach(entry -> {
             AzItemRendererRegistry.register(entry.renderer, entry.mainItem.get());
-            AzIdentityRegistry.register(entry.mainItem.get());
         });
     }
 }

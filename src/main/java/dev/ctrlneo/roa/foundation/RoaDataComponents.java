@@ -4,6 +4,7 @@ import dev.ctrlneo.roa.Roa;
 import dev.ctrlneo.roa.foundation.data.codecs.RoaDataCodecs;
 import dev.ctrlneo.roa.foundation.data.components.*;
 import net.minecraft.core.component.DataComponentType;
+import net.minecraft.network.codec.ByteBufCodecs;
 import net.neoforged.neoforge.registries.DeferredHolder;
 
 public class RoaDataComponents {
@@ -43,6 +44,11 @@ public class RoaDataComponents {
                             .persistent(RoaDataCodecs.GUN_ATTACHMENTS_COMPONENT_CODEC)
                             .networkSynchronized(RoaDataCodecs.STREAM_GUN_ATTACHMENTS_COMPONENT_CODEC)
                             .build());
+
+    // Transient observer pose. Owner interpolation stays local.
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Boolean>> AIMING =
+            Roa.DATA_COMPONENTS.register("aiming", () ->
+                    DataComponentType.<Boolean>builder().networkSynchronized(ByteBufCodecs.BOOL).build());
 
     // Attachment components
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<AttachmentModifiersComponent>> ATTACHMENT_MODIFIERS =

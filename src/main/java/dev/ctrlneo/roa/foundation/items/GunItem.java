@@ -2,7 +2,7 @@ package dev.ctrlneo.roa.foundation.items;
 
 import dev.ctrlneo.roa.foundation.RoaDataComponents;
 import dev.ctrlneo.roa.foundation.RoaPackets;
-import dev.ctrlneo.roa.foundation.animations.controller.AnimatorController;
+import dev.ctrlneo.roa.foundation.animations.controller.GunAnimatorController;
 import dev.ctrlneo.roa.foundation.animations.controller.core.AnimationCommand;
 import dev.ctrlneo.roa.foundation.animations.controller.core.AnimationState;
 import dev.ctrlneo.roa.foundation.data.components.*;
@@ -15,6 +15,7 @@ import dev.ctrlneo.roa.foundation.network.packets.AimDownSightsPacket;
 import dev.ctrlneo.roa.foundation.network.packets.ApplyRecoilPacket;
 import dev.ctrlneo.roa.foundation.utils.GunHelper;
 import dev.ctrlneo.roa.foundation.utils.GunUtils;
+import mod.azure.azurelib.common.animation.cache.AzItemIdentity;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -43,7 +44,7 @@ public class GunItem extends Item {
     private final GunFireModesComponent defaultFireModes;
     private final GunReloadComponent defaultReload;
     private final GunLevelConfig levelConfig;
-    public final AnimatorController animatorController;
+    public final GunAnimatorController animatorController;
 
     public GunItem(Properties properties,
             GunStatsComponent stats,
@@ -51,7 +52,7 @@ public class GunItem extends Item {
             GunFireModesComponent fireModes,
             GunReloadComponent reload,
             GunLevelConfig levelConfig,
-            AnimatorController animatorController) {
+            GunAnimatorController animatorController) {
         super(properties.stacksTo(1));
         this.defaultStats = stats;
         this.defaultMagazine = magazine;
@@ -117,7 +118,7 @@ public class GunItem extends Item {
             stack.set(RoaDataComponents.GUN_STATE.get(), state.cancelReload());
             player.getCooldowns().removeCooldown(this);
             player.playSound(SoundEvents.ITEM_BREAK, 0.5f, 1.2f);
-            // Animation is now handled by AnimatorController on client-side
+            if (!level.isClientSide) endReloadAnimation(player, stack);
             return;
         }
 
@@ -148,9 +149,7 @@ public class GunItem extends Item {
         if (!level.isClientSide) {
             InteractionHand hand = player.getMainHandItem() == stack ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
             boolean isAiming = AimDownSightsPacket.isAiming(player, hand);
-            AnimationState fireState = 
-                ((dev.ctrlneo.roa.foundation.animations.controller.GunAnimatorController)animatorController)
-                    .getFireState(isAiming);
+            AnimationState fireState = animatorController.getFireState(isAiming);
             AnimationCommand command = fireState.getAnimationCommand();
             
             // Create and dispatch AzCommand using the helper method
@@ -308,8 +307,7 @@ public class GunItem extends Item {
         // Reload animation - dispatch RELOAD_IN transition from server
         if (!player.level().isClientSide) {
             // Dispatch reload entrance transition
-            AnimationCommand inCommand = ((dev.ctrlneo.roa.foundation.animations.controller.GunAnimatorController)animatorController)
-                .getReloadInState().getAnimationCommand();
+            AnimationCommand inCommand = animatorController.getReloadInState().getAnimationCommand();
             inCommand.createAzureCommand().sendForItem(player, stack);
         }
     }
@@ -319,18 +317,18 @@ public class GunItem extends Item {
      * For sequential reloads, picks the animation matching the sequence size (e.g., weapon.reload.3round).
      */
     private AnimationState getReloadAnimationState(ItemStack stack, GunReloadComponent reloadConfig) {
-        if (!(animatorController instanceof dev.ctrlneo.roa.foundation.animations.controller.GunAnimatorController gunController)) {
-            return ((dev.ctrlneo.roa.foundation.animations.controller.GunAnimatorController)animatorController).getReloadState();
-        }
-        
         if (reloadConfig.reloadType() == ReloadType.ONE_SHOT) {
-            return gunController.getReloadState();
+            return animatorController.getReloadState();
         } else {
             // Sequential reload - get state for specific round count
             GunStateComponent state = stack.get(RoaDataComponents.GUN_STATE.get());
             int roundsThisSequence = state != null ? state.currentSequenceRounds() : reloadConfig.sequenceSize();
-            return gunController.getReloadState(roundsThisSequence);
+            return animatorController.getReloadState(roundsThisSequence);
         }
+    }
+
+    private void endReloadAnimation(Player player, ItemStack stack) {
+        animatorController.getReloadOutState().getAnimationCommand().createAzureCommand().sendForItem(player, stack);
     }
 
     public void cycleFireMode(ItemStack stack, Player player) {
@@ -381,11 +379,20 @@ public class GunItem extends Item {
             return;
         }
 
+        if (!level.isClientSide && isSelected) {
+            // Assign identity before the first action or ADS component change.
+            AzItemIdentity.getOrCreate(stack);
+        }
+        if (!level.isClientSide && (!isSelected || state.isReloading()) && stack.has(RoaDataComponents.AIMING.get())) {
+            stack.remove(RoaDataComponents.AIMING.get());
+        }
+
         // Cancel reload if item was switched away
         if (!isSelected && state.isReloading()) {
             stack.set(RoaDataComponents.GUN_STATE.get(), state.cancelReload());
             player.getCooldowns().removeCooldown(this);
             if (!level.isClientSide) {
+                endReloadAnimation(player, stack);
                 player.playSound(SoundEvents.ITEM_BREAK, 0.5f, 1.2f);
             }
             return;
@@ -414,11 +421,7 @@ public class GunItem extends Item {
                     GunHelper.reload(stack, player, attachments);
                     stack.set(RoaDataComponents.GUN_STATE.get(), state.completeReload());
                     
-                    // Dispatch RELOAD_OUT animation
-                    if (animatorController instanceof dev.ctrlneo.roa.foundation.animations.controller.GunAnimatorController gunController) {
-                        AnimationCommand command = gunController.getReloadOutState().getAnimationCommand();
-                        command.createAzureCommand().sendForItem(player, stack);
-                    }
+                    endReloadAnimation(player, stack);
 
                     player.playSound(SoundEvents.PISTON_CONTRACT, 0.8f, 1.0f);
 
@@ -473,11 +476,7 @@ public class GunItem extends Item {
                         // Fully reloaded!
                         stack.set(RoaDataComponents.GUN_STATE.get(), state.completeReload());
                         
-                        // Dispatch RELOAD_OUT animation
-                        if (animatorController instanceof dev.ctrlneo.roa.foundation.animations.controller.GunAnimatorController gunController) {
-                            AnimationCommand command = gunController.getReloadOutState().getAnimationCommand();
-                            command.createAzureCommand().sendForItem(player, stack);
-                        }
+                        endReloadAnimation(player, stack);
                         
                         player.playSound(SoundEvents.PISTON_CONTRACT, 0.8f, 1.0f);
                         

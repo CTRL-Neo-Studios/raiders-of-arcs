@@ -1,6 +1,8 @@
 package dev.ctrlneo.roa.foundation.network.packets;
 
 import dev.ctrlneo.roa.Roa;
+import dev.ctrlneo.roa.foundation.RoaDataComponents;
+import dev.ctrlneo.roa.foundation.items.GunItem;
 import dev.ctrlneo.roa.foundation.network.RoaStreamCodecs;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -11,16 +13,10 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-import java.util.Map;
-import java.util.WeakHashMap;
-
 public record AimDownSightsPacket(InteractionHand hand, boolean aiming) implements CustomPacketPayload {
 
-    // Server thread only. Keep each player's animation pose for the lifetime of that player.
-    private static final Map<Player, InteractionHand> AIMING_HANDS = new WeakHashMap<>();
-
     public static boolean isAiming(Player player, InteractionHand hand) {
-        return AIMING_HANDS.get(player) == hand;
+        return player.getItemInHand(hand).has(RoaDataComponents.AIMING.get());
     }
 
     public static final CustomPacketPayload.Type<AimDownSightsPacket> TYPE =
@@ -41,10 +37,13 @@ public record AimDownSightsPacket(InteractionHand hand, boolean aiming) implemen
 
     public void handle(IPayloadContext context) {
         context.enqueueWork(() -> {
-            if (aiming) {
-                AIMING_HANDS.put(context.player(), hand);
+            var stack = context.player().getItemInHand(hand);
+            if (!(stack.getItem() instanceof GunItem)) return;
+            var state = stack.get(RoaDataComponents.GUN_STATE.get());
+            if (aiming && state != null && !state.isReloading()) {
+                stack.set(RoaDataComponents.AIMING.get(), true);
             } else {
-                AIMING_HANDS.remove(context.player(), hand);
+                stack.remove(RoaDataComponents.AIMING.get());
             }
         });
     }

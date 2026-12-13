@@ -1,5 +1,7 @@
 # Animator Controller System - Unity Mechanim Style
 
+> Historical design. See the [current animation layers and roadmap](plans/animation-system.md) for the active runtime.
+
 ## Overview
 
 This mod now uses a Unity Mechanim-inspired state machine system for gun animations. This provides full control over animation durations, state transitions, and allows easy customization per gun.

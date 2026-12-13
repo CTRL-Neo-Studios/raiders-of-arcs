@@ -2,7 +2,6 @@ package dev.ctrlneo.roa.foundation.utils;
 
 import dev.ctrlneo.roa.Roa;
 import dev.ctrlneo.roa.foundation.RoaItemRenderers;
-import dev.ctrlneo.roa.foundation.animations.controller.AnimatorController;
 import dev.ctrlneo.roa.foundation.animations.controller.GunAnimatorController;
 import dev.ctrlneo.roa.foundation.client.renderer.GunItemRenderer;
 import dev.ctrlneo.roa.foundation.data.components.*;
@@ -52,7 +51,7 @@ public class GunRegistryHelper {
         private boolean startsLoaded = true;
         private int durability = 1000;
         private Supplier<AzItemRenderer> renderer;
-        private AnimatorController animatorController = new GunAnimatorController();
+        private GunAnimatorController animatorController = new GunAnimatorController();
         private ReloadType reloadType = ReloadType.ONE_SHOT;
         private int sequenceRounds = 1;
         private float sequenceDurationSeconds = 0.5f;
@@ -172,7 +171,7 @@ public class GunRegistryHelper {
          * Use this to customize animation durations and add custom states.
          * @param controller The animator controller instance
          */
-        public GunBuilder animatorController(AnimatorController controller) {
+        public GunBuilder animatorController(GunAnimatorController controller) {
             this.animatorController = controller;
             return this;
         }

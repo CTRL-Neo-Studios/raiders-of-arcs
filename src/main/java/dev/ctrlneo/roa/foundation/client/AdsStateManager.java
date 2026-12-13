@@ -53,14 +53,16 @@ public class AdsStateManager {
         // Store previous value for interpolation
         prevAdsProgress = adsProgress;
 
-        if (Math.abs(adsProgress - targetAdsProgress) > 0.001f) {
-            // Move towards target
-            float delta = targetAdsProgress - adsProgress;
-            adsProgress = Mth.clamp(adsProgress + (delta * transitionSpeed), 0.0f, 1.0f);
-        } else {
-            // Snap to target when very close
-            adsProgress = targetAdsProgress;
-        }
+        // Constant progress lets a release reverse from any point on the same curve.
+        adsProgress = Mth.approach(adsProgress, targetAdsProgress, transitionSpeed);
+    }
+
+    public static float weight(float partialTick) {
+        return smoothstep(getAdsProgress(partialTick));
+    }
+
+    static float smoothstep(float t) {
+        return t * t * (3 - 2 * t);
     }
 
     /**

@@ -70,7 +70,7 @@ public class Roa {
     }
 
     private void commonSetup(final FMLCommonSetupEvent event) {
-        LOGGER.info("HELLO FROM COMMON SETUP");
+        event.enqueueWork(RoaItemRenderers::registerIdentities);
     }
 
     @SubscribeEvent

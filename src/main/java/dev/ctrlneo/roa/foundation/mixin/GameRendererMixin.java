@@ -43,7 +43,7 @@ public class GameRendererMixin {
         }
 
         // Get INTERPOLATED ADS progress using partial ticks - this is the key!
-        float adsProgress = AdsStateManager.getAdsProgress(partialTicks);
+        float adsProgress = AdsStateManager.weight(partialTicks);
 
         if (adsProgress <= 0.0f) {
             return originalFov;
@@ -56,28 +56,7 @@ public class GameRendererMixin {
         // Calculate target FOV
         double targetFov = originalFov * fovZoomMultiplier;
 
-        // Apply smoothstep for even smoother feel
-        float smoothProgress = roa$smoothstep(adsProgress);
-
-        return Mth.lerp(smoothProgress, originalFov, targetFov);
-    }
-
-    /**
-     * Smoothstep for ease-in-ease-out
-     */
-    @Unique
-    private float roa$smoothstep(float t) {
-        return t * t * (3.0f - 2.0f * t);
-    }
-
-    /**
-     * Alternative: Use smootherstep for even more smoothness
-     * Uncomment if you want an even smoother transition
-     */
-    @Unique
-    private float roa$smootherstep(float t) {
-        // Ken Perlin's smootherstep: 6t⁵ - 15t⁴ + 10t³
-        return t * t * t * (t * (t * 6.0f - 15.0f) + 10.0f);
+        return Mth.lerp(adsProgress, originalFov, targetFov);
     }
 
     @WrapWithCondition(

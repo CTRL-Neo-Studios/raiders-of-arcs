@@ -12,11 +12,9 @@ import dev.ctrlneo.roa.foundation.network.packets.CycleFireModePacket;
 import dev.ctrlneo.roa.foundation.network.packets.FireGunPacket;
 import dev.ctrlneo.roa.foundation.network.packets.OpenAttachmentsScreenPacket;
 import dev.ctrlneo.roa.foundation.network.packets.ReloadGunPacket;
-import dev.ctrlneo.roa.foundation.utils.GunHelper;
 import dev.ctrlneo.roa.foundation.utils.GunUtils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
@@ -42,40 +40,19 @@ public class ClientTickHandler {
         }
 
         ItemStack mainHandStack = player.getMainHandItem();
-        ItemStack prevMainHandStack = getPreviousMainHandStack(player);
-
-        if (!(mainHandStack.getItem() instanceof GunItem)) {
-            // Reset ADS state if not holding a gun
-            if (AdsStateManager.isPlayerAiming()) {
-                RoaPackets.sendToServer(new AimDownSightsPacket(InteractionHand.MAIN_HAND, false));
-            }
-            AdsStateManager.reset();
-            RecoilManager.reset(); // Reset recoil too
-            GunAnimationStateManager.reset(); // Reset animation state too!
-
-            // Cancel reload if switched away from gun
-            if (prevMainHandStack.getItem() instanceof GunItem) {
-                cancelReloadIfSwitched(prevMainHandStack, player);
-            }
-
-            previousMainHandStack = ItemStack.EMPTY;
+        if (!(mainHandStack.getItem() instanceof GunItem gunItem)) {
+            resetHeldItem();
             return;
         }
 
-        // At this point we know we're holding a gun
-        GunItem gunItem = (GunItem) mainHandStack.getItem();
-        
-        // Check if player just switched to this gun (trigger unholster animation)
-        boolean justSwitchedToGun = !ItemStack.isSameItem(mainHandStack, prevMainHandStack) || 
-                                     !(prevMainHandStack.getItem() instanceof GunItem);
-        if (justSwitchedToGun) {
-            gunItem.animatorController.reset();
-            triggerUnholster(mainHandStack, player, gunItem);
-        }
-
-        // Check if we switched items while reloading
-        if (!ItemStack.isSameItem(mainHandStack, prevMainHandStack)) {
-            cancelReloadIfSwitched(prevMainHandStack, player);
+        int slot = player.getInventory().selected;
+        if (player != previousPlayer || slot != previousSlot || previousGun != gunItem) {
+            resetHeldItem();
+            previousPlayer = player;
+            previousSlot = slot;
+            previousGun = gunItem;
+            GunAnimationStateManager.draw(player.level().getGameTime());
+            triggerUnholster(mainHandStack, player);
         }
 
         // Update ADS transition speed
@@ -84,54 +61,42 @@ public class ClientTickHandler {
             AdsStateManager.setTransitionSpeed(stats.adsSpeed());
         }
 
-        // Update ADS progress
-        AdsStateManager.updateAdsProgress();
-
-        // Update recoil (CLIENT-SIDE)
-        RecoilManager.updateRecoil();
-
-        // Update gun animations based on player state
-        GunAnimationStateManager.updateAnimationState(player, mainHandStack, gunItem);
-
-        // Check reload completion
-        checkReloadCompletion(mainHandStack, player);
-        
-        // Check unholster completion
-        checkUnholsterCompletion(mainHandStack, player, gunItem);
-
-        // Handle ADS hold mode
-        handleAdsHoldMode(mc, mainHandStack);
-
-        // Handle automatic fire
-        handleAutomaticFire(mc, player, mainHandStack);
-
-        // Handle keybinds
+        checkUnholsterCompletion(mainHandStack, player);
         handleKeybinds(player);
-
-        // Store current item for next tick
-        storePreviousMainHandStack(player, mainHandStack);
-    }
-
-    private static ItemStack previousMainHandStack = ItemStack.EMPTY;
-
-    private static ItemStack getPreviousMainHandStack(LocalPlayer player) {
-        return previousMainHandStack;
-    }
-
-    private static void storePreviousMainHandStack(LocalPlayer player, ItemStack stack) {
-        previousMainHandStack = stack.copy();
-    }
-
-    private static void cancelReloadIfSwitched(ItemStack gunStack, LocalPlayer player) {
-        GunStateComponent state = gunStack.get(RoaDataComponents.GUN_STATE.get());
-        if (state != null && state.isReloading()) {
-            // Cancel reload
-            gunStack.set(RoaDataComponents.GUN_STATE.get(), state.cancelReload());
-            player.playSound(SoundEvents.ITEM_BREAK, 0.5f, 1.2f);
+        var state = mainHandStack.get(RoaDataComponents.GUN_STATE.get());
+        boolean reloading = state != null && state.isReloading();
+        if (AdsStateManager.isPlayerAiming() && (reloading ||
+                (!RoaConfig.CLIENT.toggleAds.get() && !RoaKeybinds.AIM_DOWN_SIGHTS.isDown()))) {
+            setAiming(false);
         }
+        AdsStateManager.updateAdsProgress();
+        GunAnimationStateManager.tick(player.isSprinting() && player.onGround()
+                && !AdsStateManager.isPlayerAiming() && !reloading);
+        RecoilManager.updateRecoil();
+        handleAutomaticFire(mc, mainHandStack);
     }
-    
-    private static void triggerUnholster(ItemStack gunStack, LocalPlayer player, GunItem gunItem) {
+
+    private static LocalPlayer previousPlayer;
+    private static GunItem previousGun;
+    private static int previousSlot;
+
+    private static void setAiming(boolean aiming) {
+        if (aiming == AdsStateManager.isPlayerAiming()) return;
+        AdsStateManager.setAiming(aiming);
+        RoaPackets.sendToServer(new AimDownSightsPacket(InteractionHand.MAIN_HAND, aiming));
+    }
+
+    private static void resetHeldItem() {
+        if (previousGun == null) return;
+        setAiming(false);
+        AdsStateManager.reset();
+        RecoilManager.reset();
+        GunAnimationStateManager.reset();
+        previousGun = null;
+        previousPlayer = null;
+    }
+
+    private static void triggerUnholster(ItemStack gunStack, LocalPlayer player) {
         GunStateComponent state = gunStack.get(RoaDataComponents.GUN_STATE.get());
         if (state == null) return;
         
@@ -143,7 +108,7 @@ public class ClientTickHandler {
         player.playSound(SoundEvents.ARMOR_EQUIP_GENERIC.value(), 0.8f, 1.0f);
     }
     
-    private static void checkUnholsterCompletion(ItemStack gunStack, LocalPlayer player, GunItem gunItem) {
+    private static void checkUnholsterCompletion(ItemStack gunStack, LocalPlayer player) {
         GunStateComponent state = gunStack.get(RoaDataComponents.GUN_STATE.get());
         if (state == null || !state.isUnholstering()) {
             return;
@@ -162,72 +127,7 @@ public class ClientTickHandler {
         }
     }
 
-    private static void checkReloadCompletion(ItemStack gunStack, LocalPlayer player) {
-        GunStateComponent state = gunStack.get(RoaDataComponents.GUN_STATE.get());
-        if (state == null || !state.isReloading()) {
-            return;
-        }
-
-        GunReloadComponent reloadConfig = gunStack.get(RoaDataComponents.GUN_RELOAD.get());
-        if (reloadConfig == null) return;
-        
-        long currentTime = player.level().getGameTime();
-        
-        // Note: The actual reload logic (adding ammo) happens server-side in GunItem.inventoryTick
-        // This client-side check is mainly for animation transitions and sound feedback
-        
-        if (reloadConfig.reloadType() == dev.ctrlneo.roa.foundation.data.structures.ReloadType.ONE_SHOT) {
-            // One-shot reload: check if full reload is complete
-            if (state.isReloadComplete(currentTime, reloadConfig.getReloadDurationTicks())) {
-                // Complete the reload
-                GunAttachmentsComponent attachments = gunStack.get(RoaDataComponents.GUN_ATTACHMENTS.get());
-                GunHelper.reload(gunStack, player, attachments);
-                gunStack.set(RoaDataComponents.GUN_STATE.get(), state.completeReload());
-
-                // Play reload complete sound
-                player.playSound(SoundEvents.PISTON_CONTRACT, 0.8f, 1.0f);
-
-                // Show message
-                GunMagazineComponent magazine = gunStack.get(RoaDataComponents.GUN_MAGAZINE.get());
-                if (magazine != null) {
-                    player.displayClientMessage(
-                            Component.translatable("gui.roa.reloaded",
-                                    magazine.currentAmmo(),
-                                    magazine.getEffectiveCapacity(gunStack, attachments)),
-                            true);
-                }
-
-                // Transition animation back to appropriate state
-                // The GunAnimationStateManager will pick the right animation on next tick
-            }
-        } else {
-            // Sequential reload: client-side only handles animation transitions
-            // The server handles the actual ammo addition in GunItem.inventoryTick
-            // No client-side action needed here - server will sync the state
-        }
-    }
-
-    private static void handleAdsHoldMode(Minecraft mc, ItemStack gunStack) {
-        // Only check hold mode (toggle mode is handled by the initial click)
-        if (RoaConfig.CLIENT.toggleAds.get()) {
-            return;
-        }
-
-        // Check if ADS keybind is released (allows players to rebind it!)
-        if (!RoaKeybinds.AIM_DOWN_SIGHTS.isDown() && AdsStateManager.isPlayerAiming()) {
-            AdsStateManager.setAiming(false);
-            RoaPackets.sendToServer(new AimDownSightsPacket(InteractionHand.MAIN_HAND, false));
-        }
-        
-        // Also cancel ADS if player starts reloading
-        GunStateComponent gunState = gunStack.get(RoaDataComponents.GUN_STATE.get());
-        if (gunState != null && gunState.isReloading() && AdsStateManager.isPlayerAiming()) {
-            AdsStateManager.setAiming(false);
-            RoaPackets.sendToServer(new AimDownSightsPacket(InteractionHand.MAIN_HAND, false));
-        }
-    }
-
-    private static void handleAutomaticFire(Minecraft mc, LocalPlayer player, ItemStack gunStack) {
+    private static void handleAutomaticFire(Minecraft mc, ItemStack gunStack) {
         // Check if attack key is being held (use vanilla attack key for shooting)
         // This allows compatibility with vanilla controls
         if (!mc.options.keyAttack.isDown()) {
@@ -245,20 +145,7 @@ public class ClientTickHandler {
             return;
         }
 
-        // Check if gun has ammo before playing animation
-        GunMagazineComponent magazine = gunStack.get(RoaDataComponents.GUN_MAGAZINE.get());
-        boolean hasAmmo = magazine != null && magazine.currentAmmo() > 0;
-
-        // Send fire packet continuously
         RoaPackets.sendToServer(new FireGunPacket(InteractionHand.MAIN_HAND, true));
-        
-        // Only play fire animation if gun has ammo
-        if (hasAmmo) {
-            boolean isAiming = AdsStateManager.isPlayerAiming();
-            if (gunStack.getItem() instanceof GunItem gunItem) {
-                GunAnimationStateManager.notifyFire(player, gunStack, gunItem, isAiming);
-            }
-        }
     }
 
     private static void handleKeybinds(LocalPlayer player) {
@@ -281,13 +168,11 @@ public class ClientTickHandler {
                     newAiming = !AdsStateManager.isPlayerAiming();
                 } else {
                     // Hold mode - always set to true on press
-                    // Release is handled in handleAdsHoldMode
                     newAiming = true;
                 }
 
-                AdsStateManager.setAiming(newAiming);
-                RoaPackets.sendToServer(new AimDownSightsPacket(InteractionHand.MAIN_HAND, newAiming));
-                
+                setAiming(newAiming);
+
                 // Cancel sprint when starting to aim
                 if (newAiming && player.isSprinting()) {
                     player.setSprinting(false);

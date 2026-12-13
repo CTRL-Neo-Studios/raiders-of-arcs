@@ -1,7 +1,71 @@
 // Load from File in Blockbench. Affects one viewport, never the model or export.
 (() => {
-    let action, motionAction, guidesAction, session;
+    let action, motionAction, guidesAction, settingsAction, session;
     let motion = true, guides = true;
+    const overrides = new WeakMap();
+
+    function itemDisplay() {
+        const custom = overrides.get(Project)?.display;
+        if (custom) return custom;
+        // Desktop reads the sibling Minecraft item model once per toggle.
+        // Unsaved and web projects can use Display or explicitly choose a JSON.
+        const path = (Project.save_path || '').replace(/\\/g, '/');
+        const match = path.match(/^(.*)\/geo\/item\/weapons\/([^/]+)\.bbmodel$/i);
+        if (match && typeof Filesystem !== 'undefined' && isApp) {
+            let display;
+            Filesystem.readFile([match[1] + '/models/item/' + match[2] + '.json'], {errorbox:false}, files => {
+                try {
+                    display = JSON.parse(files[0].content).display?.firstperson_righthand;
+                } catch {
+                    Blockbench.showQuickMessage('Could not read the item model. Using Display settings.');
+                }
+            });
+            if (display) return display;
+        }
+        return Project.display_settings?.firstperson_righthand || {};
+    }
+
+    function settings() {
+        const project = Project;
+        const current = overrides.get(project) || {};
+        new Dialog({
+            id: 'roa_item_preview',
+            title: 'RoA First Person Settings',
+            form: {
+                item: {label: 'Item model override', type: 'file', extensions: ['json'], readtype: 'text', return_as: 'file'},
+                automatic: {label: 'Clear previous override', type: 'checkbox', value: false},
+                zoom: {label: 'Aim FOV multiplier', type: 'number', min: .1, max: 1, step: .01, value: current.zoom ?? .8},
+                strength: {label: 'Camera motion', type: 'range', min: 0, max: 1, step: .01, value: current.strength ?? 1}
+            },
+            onConfirm({item, automatic, zoom, strength}) {
+                let display = automatic ? undefined : current.display;
+                if (item) {
+                    try {
+                        display = JSON.parse(item.content).display?.firstperson_righthand;
+                        if (!display) throw Error();
+                    } catch {
+                        Blockbench.showQuickMessage('Choose an item JSON with display.firstperson_righthand.');
+                        return false;
+                    }
+                }
+                overrides.set(project, {display, zoom, strength});
+                if (session && Project === project) {
+                    session.display = displayMatrix(session.view.camPers);
+                }
+            }
+        }).show();
+    }
+
+    function displayMatrix(camera) {
+        const {rotation = [0, 0, 0], translation = [0, 0, 0], scale = [1, 1, 1]} = itemDisplay();
+        const offset = new THREE.Vector3(.56, -.52, -.72).multiplyScalar(16)
+            .add(new THREE.Vector3(...translation)).add(camera.position);
+        return new THREE.Matrix4()
+            .makeRotationFromEuler(new THREE.Euler(...rotation.map(d => d * Math.PI / 180), 'XYZ'))
+            .setPosition(offset)
+            .scale(new THREE.Vector3(...scale))
+            .multiply(new THREE.Matrix4().makeTranslation(0, -8, 0)); // AzureLib useNewOffset
+    }
 
     function element(parent, css) {
         const node = document.createElement('div');
@@ -32,7 +96,7 @@
     }
 
     function updateCamera({view, frame, marks}) {
-        // The mod applies an eased 0.8 multiplier to the hand projection.
+        const {zoom = .8, strength = 1} = overrides.get(Project) || {};
         // Approximate the transition while scrubbing a standalone clip.
         const name = Animation.selected?.name;
         let aim = name === 'weapon.aim' || name === 'weapon.aim_fire' ? 1 : 0;
@@ -40,13 +104,13 @@
             const fraction = Math.min(1, Math.max(0, Timeline.time / Animation.selected.length));
             aim = name === 'weapon.aim.in' ? fraction : 1 - fraction;
         }
-        const fov = 70 - 14 * aim * aim * (3 - 2 * aim);
+        const fov = 70 * (1 - (1 - zoom) * aim * aim * (3 - 2 * aim));
         if (view.camPers.fov !== fov) view.setFOV(fov);
 
         // Read Blockbench's evaluated pose, including scrubbing, easing and blending.
         const camera = view.camPers;
         const rotation = motion && Group.all.find(group => group.name === 'roa_camera')?.mesh?.rotation;
-        if (rotation) camera.rotation.set(rotation.x, rotation.y, rotation.z, 'YXZ');
+        if (rotation) camera.rotation.set(rotation.x * strength, rotation.y * strength, rotation.z * strength, 'YXZ');
         else camera.rotation.set(0, 0, 0, 'YXZ');
         camera.updateMatrixWorld();
         view.controls.target.set(0, 0, -16).applyQuaternion(camera.quaternion).add(camera.position);
@@ -129,14 +193,7 @@
         // Blockbench's first-person Display camera, facing straight down -Z.
         const camera = view.camPers;
         camera.position.set(0, 24, 32.4);
-        // Minecraft hand offset in blocks, then kettle.json in model pixels.
-        const deg = Math.PI / 180;
-        const offset = new THREE.Vector3(0.56, -0.52, -0.72).multiplyScalar(16)
-            .add(new THREE.Vector3(-5.25, -0.25, -4)).add(camera.position);
-        const display = new THREE.Matrix4()
-            .makeRotationFromEuler(new THREE.Euler(3 * deg, 3 * deg, 6.75 * deg, 'XYZ'))
-            .setPosition(offset)
-            .multiply(new THREE.Matrix4().makeTranslation(0, -8, 0)); // AzureLib useNewOffset
+        const display = displayMatrix(camera);
         camera.near = 0.05 * 16;
         camera.zoom = 1;
         camera.updateProjectionMatrix();
@@ -147,17 +204,17 @@
     }
 
     Plugin.register('roa_kettle_view', {
-        title: 'RoA Kettle View',
+        title: 'RoA First Person View',
         author: 'Raiders of ARCs',
         icon: 'videocam',
-        description: 'Toggle a right-handed Minecraft first-person preview while animating the Kettle.',
-        version: '1.1.0',
+        description: 'Preview Minecraft item transforms and camera animation in AzureLib projects.',
+        version: '1.2.0',
         min_version: '5.2.0',
         variant: 'both',
         onload() {
             action = new Action('roa_kettle_view', {
-                name: 'Toggle Kettle First Person',
-                description: 'Lock the current viewport to the Kettle or restore the previous view',
+                name: 'Toggle RoA First Person',
+                description: 'Preview the current item or restore the previous view',
                 icon: 'videocam',
                 category: 'view',
                 condition: () => Format?.id === 'azure_model' && Animator.open,
@@ -165,7 +222,7 @@
             });
             MenuBar.addAction(action, 'view');
             motionAction = new Action('roa_kettle_motion', {
-                name: 'Toggle Kettle Camera Motion', icon: 'motion_photos_on',
+                name: 'Toggle RoA Camera Motion', icon: 'motion_photos_on',
                 category: 'view', condition: () => !!session,
                 click() {
                     motion = !motion;
@@ -173,12 +230,17 @@
                 }
             });
             guidesAction = new Action('roa_kettle_guides', {
-                name: 'Toggle Kettle Frame Guides', icon: 'crop_free',
+                name: 'Toggle RoA Frame Guides', icon: 'crop_free',
                 category: 'view', condition: () => !!session,
                 click() { guides = !guides; }
             });
             MenuBar.addAction(motionAction, 'view');
             MenuBar.addAction(guidesAction, 'view');
+            settingsAction = new Action('roa_item_settings', {
+                name: 'RoA First Person Settings', icon: 'tune', category: 'view',
+                condition: action.condition, click: settings
+            });
+            MenuBar.addAction(settingsAction, 'view');
             Blockbench.on('render_frame', checkView);
             Blockbench.on('unselect_mode', restore);
             Blockbench.on('unselect_project', restore);
@@ -191,6 +253,7 @@
             action.delete();
             motionAction.delete();
             guidesAction.delete();
+            settingsAction.delete();
         }
     });
 })();

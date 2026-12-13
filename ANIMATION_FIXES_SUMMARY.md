@@ -1,5 +1,7 @@
 # Animation System Fixes
 
+> Historical notes. See the [current animation layers and roadmap](plans/animation-system.md) for the active runtime.
+
 ## Problems Fixed
 
 ### 1. ✅ Sprint Animation Persistence Bug
