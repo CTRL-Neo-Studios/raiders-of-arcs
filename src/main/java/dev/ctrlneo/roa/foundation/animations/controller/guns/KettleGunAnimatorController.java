@@ -11,7 +11,7 @@ public class KettleGunAnimatorController extends GunAnimatorController {
             0.15f,     // fire
             0.15f,     // aimFire
             6f,        // reload
-            0.1f       // unholster (from gun stats)
+            0.35f      // visual draw and settle, independent of the ready time
         );
     }
 }

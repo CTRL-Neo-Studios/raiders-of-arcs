@@ -12,6 +12,7 @@ public class RoaConfig {
     public static class Client {
         // Accessibility
         public final ModConfigSpec.BooleanValue toggleAds;
+        public final ModConfigSpec.DoubleValue cameraMotion;
 
         // Aiming
         public final ModConfigSpec.DoubleValue adsFovMultiplier;
@@ -33,6 +34,10 @@ public class RoaConfig {
                     .comment("If true, ADS is toggled on/off with right-click.",
                             "If false, you must hold right-click to ADS.")
                     .define("toggleAds", false);
+
+            cameraMotion = builder
+                    .comment("First-person animation camera motion. Set to 0 to disable.")
+                    .defineInRange("cameraMotion", 1.0, 0.0, 1.0);
 
             builder.pop();
 

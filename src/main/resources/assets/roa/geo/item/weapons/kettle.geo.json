@@ -12,6 +12,10 @@
 			},
 			"bones": [
 				{
+					"name": "roa_camera",
+					"pivot": [0, 0, 0]
+				},
+				{
 					"name": "transform",
 					"pivot": [0, 0, 0]
 				},
