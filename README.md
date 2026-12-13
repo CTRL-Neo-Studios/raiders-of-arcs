@@ -7,13 +7,13 @@ A Minecraft 1.21.1 NeoForge gun mod inspired by ARC Raiders, featuring realistic
 **Mod ID:** `roa`  
 **Version:** 0.1.0-alpha  
 **Minecraft Version:** 1.21.1  
-**Mod Loader:** NeoForge 21.1.206
-**Animation Library:** AzureLib
+**Mod Loader:** NeoForge 21.1.268
+**Animation Library:** AzureLib 3.2.11
 
 ## Tech Stack & Dependencies
 
-- **NeoForge 21.1.206** - Mod loader
-- **AzureLib** - 3D model animation library
+- **NeoForge 21.1.268** - Mod loader
+- **AzureLib 3.2.11** - 3D model animation library
 - **MixinExtras** - Enhanced mixin capabilities
 - **Java 21** - Language version
 

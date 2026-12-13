@@ -1,6 +1,7 @@
 package dev.ctrlneo.roa.foundation.animations.controller;
 
 import dev.ctrlneo.roa.foundation.RoaDataComponents;
+import dev.ctrlneo.roa.foundation.animations.controller.core.AnimationCommand;
 import dev.ctrlneo.roa.foundation.animations.controller.core.AnimationState;
 import dev.ctrlneo.roa.foundation.animations.controller.core.AnimationTransition;
 import dev.ctrlneo.roa.foundation.client.AdsStateManager;
@@ -68,35 +69,31 @@ public class GunAnimatorController extends AnimatorController {
             new AnimationTransition(AIM, UNHOLSTER, this::isUnholstering),
             new AnimationTransition(SPRINT, UNHOLSTER, this::isUnholstering),
             
-            // From any state to RELOAD_IN when reloading starts
-            new AnimationTransition(IDLE, RELOAD_IN, this::isReloading),
-            new AnimationTransition(AIM, RELOAD_IN, this::isReloading),
-            new AnimationTransition(SPRINT, RELOAD_IN, this::isReloading),
-            
-            // Transition animations complete - go to final state
-            new AnimationTransition(AIM_IN, AIM, (p, i) -> true), // Always transition after AIM_IN finishes
-            new AnimationTransition(AIM_OUT, IDLE, (p, i) -> true), // Always transition after AIM_OUT finishes
-            new AnimationTransition(SPRINT_IN, SPRINT, (p, i) -> true), // Always transition after SPRINT_IN finishes
-            new AnimationTransition(SPRINT_OUT, IDLE, (p, i) -> true), // Always transition after SPRINT_OUT finishes
-            new AnimationTransition(RELOAD_IN, RELOAD, (p, i) -> true), // Always transition after RELOAD_IN finishes
-            new AnimationTransition(RELOAD_OUT, IDLE, (p, i) -> true), // Always transition after RELOAD_OUT finishes (or aim/sprint based on state)
-            
-            // From any non-reload state to SPRINT (via transition animation)
-            new AnimationTransition(IDLE, SPRINT_IN, this::isSprinting),
-            new AnimationTransition(AIM, SPRINT, this::isSprinting), // Skip transition from AIM (too complex)
-            
-            // From SPRINT to AIM when aiming (stops sprinting - skip transition for simplicity)
-            new AnimationTransition(SPRINT, AIM, this::isAiming),
-            
-            // From SPRINT to IDLE when stopped sprinting (via transition animation)
-            new AnimationTransition(SPRINT, SPRINT_OUT, (p, i) -> !isSprinting(p, i)),
-            
-            // Between IDLE and AIM (via transition animations)
+            // Timed clips finish in getStateAfterPlayOnce. Only loops have input transitions.
             new AnimationTransition(IDLE, AIM_IN, this::isAiming),
+            new AnimationTransition(IDLE, SPRINT_IN, this::isSprinting),
             new AnimationTransition(AIM, AIM_OUT, (p, i) -> !isAiming(p, i)),
+            new AnimationTransition(SPRINT, SPRINT_OUT, (p, i) -> !isSprinting(p, i) || isAiming(p, i))
         };
     }
-    
+
+    @Override
+    public AnimationCommand update(LocalPlayer player, ItemStack itemStack) {
+        // GunItem already sends all three reload clips. Mirror accepted reloads without
+        // sending another command that would restart a clip on the server.
+        GunStateComponent state = itemStack.get(RoaDataComponents.GUN_STATE.get());
+        if (state != null && state.isReloading()) {
+            AnimationState phase = player.level().getGameTime() < state.reloadStartTime() ? RELOAD_IN : RELOAD;
+            if (currentState != phase) forceState(phase, player);
+            return null;
+        }
+        if (currentState == RELOAD_IN || currentState == RELOAD) {
+            forceState(RELOAD_OUT, player);
+            return null;
+        }
+        return super.update(player, itemStack);
+    }
+
     @Override
     protected AnimationState getDefaultState() {
         return IDLE;
@@ -109,59 +106,19 @@ public class GunAnimatorController extends AnimatorController {
     
     @Override
     protected AnimationState getStateAfterPlayOnce(LocalPlayer player, ItemStack itemStack) {
-        // After HOLD_ON_LAST_FRAME animations, determine next state
-        
-        // UNHOLSTER always transitions to IDLE
-        if (currentState == UNHOLSTER) return IDLE;
-        
-        // Transition animations always go to their destination state
-        if (currentState == AIM_IN) return AIM;
-        if (currentState == AIM_OUT) return IDLE;
-        if (currentState == SPRINT_IN) return SPRINT;
-        if (currentState == SPRINT_OUT) return IDLE;
-        if (currentState == RELOAD_IN) return RELOAD;
-        
-        // RELOAD_OUT transitions to appropriate state based on what player is doing
-        if (currentState == RELOAD_OUT) {
-            if (isSprinting(player, itemStack)) return SPRINT;
-            if (isAiming(player, itemStack)) return AIM;
-            return IDLE;
+        if (currentState == AIM_IN || currentState == AIM_FIRE) {
+            return isAiming(player, itemStack) ? AIM : AIM_OUT;
         }
-        
-        // After RELOAD state finishes
-        if (currentState == RELOAD || isReloadState(currentState)) {
-            // Check if still reloading (sequential reload continues)
-            if (isReloading(player, itemStack)) {
-                return RELOAD; // Continue reloading (will be updated by server with next sequence)
-            } else {
-                return RELOAD_OUT; // Reload complete, transition out
-            }
+        if (currentState == SPRINT_IN) {
+            return isSprinting(player, itemStack) && !isAiming(player, itemStack) ? SPRINT : SPRINT_OUT;
         }
-        
-        // After action animations (FIRE), return to appropriate loop state
-        // Check priority: Reloading > Sprinting > Aiming > Idle
-        if (isReloading(player, itemStack)) {
-            return RELOAD;
-        }
-        
-        if (isSprinting(player, itemStack)) {
-            return SPRINT;
-        }
-        
-        if (isAiming(player, itemStack)) {
-            return AIM;
-        }
-        
+
+        // The remaining clips end at the idle pose. Start the next motion there.
+        if (isAiming(player, itemStack)) return AIM_IN;
+        if (isSprinting(player, itemStack)) return SPRINT_IN;
         return IDLE;
     }
-    
-    /**
-     * Check if a state is a reload state (including dynamic sequential reload states).
-     */
-    private boolean isReloadState(AnimationState state) {
-        return state == RELOAD || (state.getName().startsWith("RELOAD_") && state.getName().endsWith("ROUND"));
-    }
-    
+
     /**
      * Get the FIRE state for triggering fire animation.
      */
@@ -220,11 +177,6 @@ public class GunAnimatorController extends AnimatorController {
     protected boolean isSprinting(LocalPlayer player, ItemStack itemStack) {
         // Only sprint animation if sprinting AND on ground
         return player.isSprinting() && player.onGround();
-    }
-    
-    protected boolean isReloading(LocalPlayer player, ItemStack itemStack) {
-        GunStateComponent state = itemStack.get(RoaDataComponents.GUN_STATE.get());
-        return state != null && state.isReloading();
     }
     
     protected boolean isUnholstering(LocalPlayer player, ItemStack itemStack) {

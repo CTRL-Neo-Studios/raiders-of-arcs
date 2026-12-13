@@ -5,13 +5,13 @@ import dev.ctrlneo.roa.foundation.RoaPackets;
 import dev.ctrlneo.roa.foundation.animations.controller.AnimatorController;
 import dev.ctrlneo.roa.foundation.animations.controller.core.AnimationCommand;
 import dev.ctrlneo.roa.foundation.animations.controller.core.AnimationState;
-import dev.ctrlneo.roa.foundation.client.AdsStateManager;
 import dev.ctrlneo.roa.foundation.data.components.*;
 import dev.ctrlneo.roa.foundation.data.structures.AttachmentSlot;
 import dev.ctrlneo.roa.foundation.data.structures.GunFireMode;
 import dev.ctrlneo.roa.foundation.data.structures.GunLevelConfig;
 import dev.ctrlneo.roa.foundation.data.structures.ReloadType;
 import dev.ctrlneo.roa.foundation.entity.BulletEntity;
+import dev.ctrlneo.roa.foundation.network.packets.AimDownSightsPacket;
 import dev.ctrlneo.roa.foundation.network.packets.ApplyRecoilPacket;
 import dev.ctrlneo.roa.foundation.utils.GunHelper;
 import dev.ctrlneo.roa.foundation.utils.GunUtils;
@@ -20,6 +20,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -145,7 +146,8 @@ public class GunItem extends Item {
         // Fire animation - dispatch from server for efficiency (no extra packet needed!)
         // Get animation from AnimatorController with proper play behavior
         if (!level.isClientSide) {
-            boolean isAiming = AdsStateManager.isPlayerAiming(); // This works on server too - synced via AimDownSightsPacket
+            InteractionHand hand = player.getMainHandItem() == stack ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
+            boolean isAiming = AimDownSightsPacket.isAiming(player, hand);
             AnimationState fireState = 
                 ((dev.ctrlneo.roa.foundation.animations.controller.GunAnimatorController)animatorController)
                     .getFireState(isAiming);

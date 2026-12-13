@@ -84,30 +84,6 @@ public class GunAnimationStateManager {
     }
 
     /**
-     * Notify that the player started reloading.
-     * NO LONGER SENDS PACKET - animation is dispatched server-side for efficiency!
-     */
-    public static void notifyReload(LocalPlayer player, ItemStack gunStack, GunItem gunItem) {
-        // Reload animations are now dispatched directly from GunItem.reload() on the server
-        // This eliminates redundant packet sending (server already knows reload started via ReloadGunPacket)
-        // We just update the local controller state for tracking
-        AnimatorController controller = controllerInstances.computeIfAbsent(
-                gunItem,
-                item -> item.animatorController
-        );
-
-        if (controller instanceof GunAnimatorController gunController) {
-            AnimationState reloadState = gunController.getReloadState();
-            controller.forceState(reloadState, player);
-            
-            if (DEBUG) {
-                LOGGER.info("[GunAnimator] RELOAD animation: {} (server will dispatch)",
-                        reloadState.getAnimationName());
-            }
-        }
-    }
-
-    /**
      * Send animation command to server for synchronization.
      * Now sends the actual animation name and play behavior from the AnimatorController!
      */

@@ -46,6 +46,9 @@ public class ClientTickHandler {
 
         if (!(mainHandStack.getItem() instanceof GunItem)) {
             // Reset ADS state if not holding a gun
+            if (AdsStateManager.isPlayerAiming()) {
+                RoaPackets.sendToServer(new AimDownSightsPacket(InteractionHand.MAIN_HAND, false));
+            }
             AdsStateManager.reset();
             RecoilManager.reset(); // Reset recoil too
             GunAnimationStateManager.reset(); // Reset animation state too!
@@ -55,6 +58,7 @@ public class ClientTickHandler {
                 cancelReloadIfSwitched(prevMainHandStack, player);
             }
 
+            previousMainHandStack = ItemStack.EMPTY;
             return;
         }
 
@@ -65,6 +69,7 @@ public class ClientTickHandler {
         boolean justSwitchedToGun = !ItemStack.isSameItem(mainHandStack, prevMainHandStack) || 
                                      !(prevMainHandStack.getItem() instanceof GunItem);
         if (justSwitchedToGun) {
+            gunItem.animatorController.reset();
             triggerUnholster(mainHandStack, player, gunItem);
         }
 
@@ -293,11 +298,6 @@ public class ClientTickHandler {
         // Reload (R)
         while (RoaKeybinds.RELOAD.consumeClick()) {
             RoaPackets.sendToServer(new ReloadGunPacket(InteractionHand.MAIN_HAND));
-            
-            // Notify animation system that reload animation should play
-            if (mainHandStack.getItem() instanceof GunItem gunItem) {
-                GunAnimationStateManager.notifyReload(player, mainHandStack, gunItem);
-            }
         }
 
         // Fire Mode Cycle (B)
