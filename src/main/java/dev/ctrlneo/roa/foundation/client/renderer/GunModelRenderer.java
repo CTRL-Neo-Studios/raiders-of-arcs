@@ -41,7 +41,10 @@ final class GunModelRenderer extends MotionItemRenderer {
     public void renderRecursively(AzRendererPipelineContext<UUID, ItemStack> context, AzBone bone, boolean rerender) {
         var view = ((AzItemRendererPipelineContext) context).getTransformType();
         if (view == null || !view.firstPerson()) {
-            if (!AzItemArmRenderUtil.isArmBone(bone)) super.renderRecursively(context, bone, rerender);
+            if (!AzItemArmRenderUtil.isArmBone(bone)
+                    && !bone.getName().equals(rig.sockets().get("leftUpperArm"))
+                    && !bone.getName().equals(rig.sockets().get("rightUpperArm")))
+                super.renderRecursively(context, bone, rerender);
             return;
         }
         var player = Minecraft.getInstance().player;

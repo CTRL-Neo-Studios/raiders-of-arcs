@@ -44,6 +44,11 @@ final class GunAnimationLayers<T> {
         return action.activeWeight();
     }
 
+    float handFitWeight() {
+        // Draw and reload own the wrists while playing. Reuse their fades, including interruptions.
+        return (1 - draw.activeWeight()) * (1 - reloadWeight());
+    }
+
     void hideReload() {
         action.weight(0);
     }

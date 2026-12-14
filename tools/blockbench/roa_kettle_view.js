@@ -10,11 +10,125 @@
             overrides.set(project, {
                 mode: 'clip', aim: 0, sprint: 0, zoom: .8, strength: 1,
                 motion: true, guides: true, gizmo: false, pivot: 'roa_aim',
-                host: binding(), optic: binding()
+                host: binding(), optic: binding(), handFit: 1, handGuides: false,
+                side: 'left', left: handDefaults('left'), right: handDefaults('right')
             });
         }
         return overrides.get(project);
     }
+
+    const sides = ['left', 'right'];
+    const pointTarget = '@preview';
+    function handDefaults(side) {
+        const upper = side + 'UpperArm', forearm = side + 'Forearm';
+        const has = name => Group.all.some(group => group.name === name);
+        return {
+            mode: has(upper) && has(forearm) ? 'ik' : 'rigid',
+            arm: side + 'Arm', upper, forearm, target: 'roa_' + side + '_hand',
+            wrist: [0, 2, 0], end: [0, -6, 0], pole: [side === 'left' ? -10 : 10, -4, 4],
+            point: [0, 0, 0]
+        };
+    }
+
+    function boneChoices(select, names, value, allowPoint = false) {
+        select.replaceChildren(new Option('None', ''));
+        if (allowPoint) select.add(new Option('Preview point', pointTarget));
+        for (const name of names) select.add(new Option(name, name));
+        if (value && ![...select.options].some(option => option.value === value))
+            select.add(new Option(value + ' (missing)', value));
+        select.value = value;
+    }
+
+    function vectorField(parent, key, binding, prop, title) {
+        const row = document.createElement('label');
+        row.innerHTML = '<span>' + title + '</span>';
+        parent.append(row);
+        binding[prop].forEach((value, i) => {
+            const input = document.createElement('input');
+            input.type = 'number';
+            input.name = key + '_' + prop + '_' + i;
+            input.title = title + ' ' + 'XYZ'[i];
+            input.setAttribute('aria-label', input.title);
+            input.step = '.01';
+            input.value = value;
+            input.oninput = () => binding[prop][i] = input.valueAsNumber;
+            row.append(input);
+        });
+        return row;
+    }
+
+    function mountHands(state, find, field) {
+        const o = state.options;
+        const section = find('.hands');
+        const sideSelect = field('side');
+        const pane = find('.hand-fields');
+        const status = find('.hand-status');
+        state.hands = {};
+        const orbit = field('orbit');
+        orbit.checked = !!state.orbit;
+        if (state.orbit) section.open = true;
+        orbit.onchange = () => {
+            if (orbit.checked) field('handGuides').checked = o.handGuides = true;
+            setOrbit(state, orbit.checked);
+        };
+        let names = [];
+        function editSide() {
+            const side = o.side;
+            sideSelect.value = side;
+            const hand = o[side];
+            pane.replaceChildren();
+            const select = (prop, label) => {
+                const row = document.createElement('label');
+                row.innerHTML = '<span>' + label + '</span><select name="hand_' + prop + '"></select>';
+                pane.append(row);
+                const input = row.lastElementChild;
+                if (prop === 'mode') {
+                    input.add(new Option('One piece', 'rigid'));
+                    input.add(new Option('Two-bone IK', 'ik'));
+                    input.add(new Option('Off', 'off'));
+                    input.value = hand.mode;
+                } else boneChoices(input, names, hand[prop], prop === 'target');
+                input.onchange = () => {
+                    hand[prop] = input.value;
+                    if (prop === 'mode' || prop === 'target') editSide();
+                };
+            };
+            select('mode', 'Solver');
+            if (hand.mode === 'off') return;
+            const ik = hand.mode === 'ik';
+            if (ik) {
+                select('upper', 'Upper');
+                select('forearm', 'Forearm');
+            } else select('arm', 'Arm');
+            select('target', 'Target');
+            const pin = document.createElement('button');
+            pin.textContent = 'Pin current wrist';
+            pin.title = 'Use the visible wrist as a temporary model-space target';
+            pin.onclick = () => {
+                const wrist = state.hands[side]?.wrist;
+                if (!wrist) return Blockbench.showQuickMessage('Choose a valid arm first.');
+                hand.point = wrist.toArray().map(value => Number(value.toFixed(5)));
+                hand.target = pointTarget;
+                field('handGuides').checked = o.handGuides = true;
+                editSide();
+            };
+            pane.append(pin);
+            pane.insertAdjacentHTML('beforeend', axesHeader);
+            if (hand.target === pointTarget) vectorField(pane, 'hand', hand, 'point', 'Point');
+            vectorField(pane, 'hand', hand, ik ? 'end' : 'wrist', 'Wrist');
+            if (ik) vectorField(pane, 'hand', hand, 'pole', 'Pole');
+        }
+        sideSelect.onchange = () => { o.side = sideSelect.value; editSide(); };
+        state.refreshHands = values => { names = values; editSide(); };
+        state.reportHands = () => {
+            if (!section.open) return;
+            const text = state.hands[o.side]?.status || 'Disabled';
+            if (status.textContent !== text) status.textContent = text;
+        };
+    }
+
+    const axesHeader = '<div class="row" style="padding-left:60px;text-align:center">' +
+        '<b style="flex:1;color:#ff7272">X</b><b style="flex:1;color:#80e99d">Y</b><b style="flex:1;color:#6eb4ff">Z</b></div>';
 
     // A native dockable panel. Keep controls out of the viewport and the project file.
     function mountControls(state) {
@@ -43,6 +157,10 @@
                 .roa_preview .row {display:flex; gap:6px; margin:4px 0; flex-wrap:wrap}
                 .roa_preview .status {background:var(--color-back); border-left:2px solid var(--color-accent);
                     padding:5px 7px; margin:6px 0; overflow-wrap:anywhere; font-size:12px}
+                .roa_preview .hands summary {color:var(--color-accent)}
+                .roa_preview .hand-fields button {width:100%; margin-top:3px}
+                .roa_preview .hand-status, .roa_preview .legend {font-size:12px; line-height:1.45; overflow-wrap:anywhere}
+                .roa_preview .hand-status {margin:4px 0; padding:4px 6px; background:var(--color-back)}
                 .roa_preview [hidden] {display:none}
             </style>
             <label><span>Pose</span><select name="mode">
@@ -51,6 +169,15 @@
             <div class="weights"></div>
             <div class="row presets"><button>Idle</button><button>Sprint</button><button>Aim</button></div>
             <div class="status" role="status"></div>
+            <details class="hands"><summary>Hands &amp; IK</summary>
+                <div class="row"><label><input type="checkbox" name="handGuides"> Show hand guides</label>
+                <label title="Orbit the model with hand fitting active and first-person framing off"><input type="checkbox" name="orbit"> Orbit rig</label></div>
+                <div class="legend"><span style="color:#68e2ed">○ Wrist</span> · <span style="color:#ffce72">◇ Target</span> · <span style="color:#d7a5ff">+ Pole</span></div>
+                <div class="hand-weight"></div>
+                <label><span>Hand</span><select name="side"><option value="left">Left</option><option value="right">Right</option></select></label>
+                <div class="hand-status"></div>
+                <div class="hand-fields"></div>
+            </details>
             <label title="Red right, green up, blue forward. Gold pivot, white eye."><input type="checkbox" name="gizmo"> Show socket axes</label>
             <label><span>Pivot</span><select name="pivot"></select></label>
             <details class="host"><summary>Host socket</summary></details>
@@ -82,6 +209,8 @@
             input.value = o[key];
             input.oninput();
         }
+        range('.hand-weight', 'handFit', 'Fit');
+        mountHands(state, find, field);
         range('.weights', 'aim', 'ADS');
         range('.weights', 'sprint', 'Sprint');
         range('.camera', 'zoom', 'FOV', .1);
@@ -97,7 +226,7 @@
                 }
             };
         }
-        for (const key of ['motion', 'guides', 'gizmo']) {
+        for (const key of ['motion', 'guides', 'gizmo', 'handGuides']) {
             field(key).checked = o[key];
             field(key).onchange = () => {
                 o[key] = field(key).checked;
@@ -110,24 +239,10 @@
             const section = find('.' + key);
             const binding = o[key];
             section.insertAdjacentHTML('beforeend', '<label><span>Bone</span><select name="' + key +
-                '"></select></label><div class="row" style="padding-left:60px;text-align:center">' +
-                '<b style="flex:1;color:#ff7272">X</b><b style="flex:1;color:#80e99d">Y</b><b style="flex:1;color:#6eb4ff">Z</b></div>');
+                '"></select></label>' + axesHeader);
             field(key).onchange = () => binding.bone = field(key).value;
             for (const [prop, title] of [['eye_offset','Eye (px)'], ['forward','Forward'], ['up','Up']]) {
-                const row = document.createElement('label');
-                row.innerHTML = '<span>' + title + '</span>';
-                section.append(row);
-                binding[prop].forEach((value, i) => {
-                    const input = document.createElement('input');
-                    input.type = 'number';
-                    input.name = key + '_' + prop + '_' + i;
-                    input.title = title + ' ' + 'XYZ'[i];
-                    input.setAttribute('aria-label', input.title);
-                    input.step = '.01';
-                    input.value = value;
-                    input.oninput = () => binding[prop][i] = input.valueAsNumber;
-                    row.append(input);
-                });
+                vectorField(section, key, binding, prop, title);
             }
         }
         state.status = find('.status');
@@ -139,15 +254,13 @@
             lastNames = signature;
             for (const key of ['pivot', 'host', 'optic']) {
                 const selected = key === 'pivot' ? o.pivot : o[key].bone;
-                const select = field(key);
-                select.replaceChildren(new Option('None', ''));
-                for (const name of names) select.add(new Option(name, name));
-                if (selected && !groups.has(selected)) select.add(new Option(selected + ' (missing)', selected));
-                select.value = selected;
+                boneChoices(field(key), names, selected);
             }
+            state.refreshHands(names);
         };
         find('.settings').onclick = settings;
         find('.reset').onclick = () => {
+            if (state.orbit) setOrbit(state, false);
             const display = o.display;
             overrides.delete(Project);
             state.options = options(Project);
@@ -202,17 +315,18 @@
                 }
                 Object.assign(current, {display, zoom, strength});
                 if (session && Project === project) {
-                    session.display = displayMatrix(session.view.camPers);
+                    session.display = displayMatrix();
                     mountControls(session);
                 }
             }
         }).show();
     }
 
-    function displayMatrix(camera) {
+    const displayEye = new THREE.Vector3(0, 24, 32.4);
+    function displayMatrix() {
         const {rotation = [0, 0, 0], translation = [0, 0, 0], scale = [1, 1, 1]} = itemDisplay();
         const offset = new THREE.Vector3(.56, -.52, -.72).multiplyScalar(16)
-            .add(new THREE.Vector3(...translation)).add(camera.position);
+            .add(new THREE.Vector3(...translation)).add(displayEye);
         return new THREE.Matrix4()
             .makeRotationFromEuler(new THREE.Euler(...rotation.map(d => d * Math.PI / 180), 'XYZ'))
             .setPosition(offset)
@@ -229,7 +343,7 @@
 
     function framing(view) {
         const overlay = element(view.node, 'inset:0;overflow:hidden;z-index:1;');
-        element(overlay, 'left:50%;top:50%;transform:translate(-50%,-50%);' +
+        const center = element(overlay, 'left:50%;top:50%;transform:translate(-50%,-50%);' +
             'width:4px;height:4px;border-radius:50%;background:white;box-shadow:0 0 2px black;');
         const frame = element(overlay, 'inset:0;filter:drop-shadow(0 1px 1px #0009);');
         const marks = [];
@@ -245,16 +359,45 @@
                 marks.push({x, y, plus, point: new THREE.Vector3()});
             }
         }
-        return {overlay, frame, marks};
+        return {overlay, frame, marks, center};
     }
 
-    function updateCamera({view, overlay, frame, marks, options}, rotation, aim) {
+    function setOrbit(state, enabled) {
+        const {view, saved, center, frame} = state;
+        const camera = view.camPers;
+        state.orbit = enabled;
+        view.controls.enabled = enabled;
+        view.controls.unlinked = !enabled;
+        center.style.display = enabled ? 'none' : '';
+        if (enabled) {
+            frame.style.display = 'none';
+            camera.copy(state.orbitCamera || saved.camera);
+            view.controls.target.copy(state.orbitTarget || saved.target);
+            if (!state.orbitCamera && (saved.ortho || camera.position.distanceTo(saved.target) < 1))
+                camera.position.set(-28, 16, 28).add(saved.target);
+            view.controls.update();
+        } else {
+            state.orbitCamera = camera.clone();
+            state.orbitTarget = view.controls.target.clone();
+            camera.position.copy(displayEye);
+            camera.near = .8;
+            camera.zoom = 1;
+        }
+        view.resize();
+        camera.updateProjectionMatrix();
+    }
+
+    function updateCamera({view, overlay, frame, marks, options, orbit}, rotation, aim) {
         const {zoom, strength, motion, guides} = options;
         // Fixed-ratio previews can be letterboxed inside the viewport node.
         if (view.width && view.height) {
             overlay.style.width = view.width + 'px';
             overlay.style.height = view.height + 'px';
             overlay.style.margin = 'auto';
+        }
+        if (orbit) {
+            view.camPers.updateMatrixWorld();
+            return;
         }
         const fov = 70 * (1 + aim * (zoom - 1));
         if (view.camPers.fov !== fov) view.setFOV(fov);
@@ -321,8 +464,7 @@
                 rotation.y += angles.y;
                 rotation.z += angles.z;
                 if (group.name === 'roa_camera') cameraRotation = rotation;
-                changed.push({mesh, matrix: mesh.matrix.clone(), auto: mesh.matrixAutoUpdate});
-                mesh.matrixAutoUpdate = false;
+                Object.assign(saveMesh(changed, mesh), {rotation, scale});
                 mesh.matrix.compose(position.add(mesh.fix_position), new THREE.Quaternion().setFromEuler(rotation), scale);
             }
         } finally {
@@ -432,13 +574,196 @@
         node.style.display = 'block';
     }
 
+    // Work in model pixels, before the first-person display and socket transforms.
+    function localFrame(mesh, model) {
+        const frame = new THREE.Matrix4();
+        for (let node = mesh; node && node !== model; node = node.parent) frame.premultiply(node.matrix);
+        return frame;
+    }
+
+    function under(mesh, ancestor) {
+        for (let node = mesh; node; node = node.parent) if (node === ancestor) return true;
+        return false;
+    }
+
+    function saveMesh(changed, mesh) {
+        if (!changed.has(mesh)) {
+            changed.set(mesh, {matrix: mesh.matrix.clone(), auto: mesh.matrixAutoUpdate,
+                rotation: mesh.rotation, scale: mesh.scale});
+            mesh.matrixAutoUpdate = false;
+        }
+        return changed.get(mesh);
+    }
+
+    // AzureLib blends the nearest local ZYX Euler representation of each solved
+    // joint. Equivalent rotations can otherwise take opposite paths at half fit.
+    function blendRotation(original, solved, weight) {
+        const e = new THREE.Euler().setFromQuaternion(solved, 'ZYX');
+        const delta = (angle, from) => Math.atan2(Math.sin(angle - from), Math.cos(angle - from));
+        const distance = (x, y, z) => new THREE.Vector3(
+            delta(x, original.x), delta(y, original.y), delta(z, original.z));
+        const a = distance(e.x, e.y, e.z);
+        const b = distance(e.x + Math.PI, Math.PI - e.y, e.z + Math.PI);
+        const d = a.lengthSq() <= b.lengthSq() ? a : b;
+        return new THREE.Euler(original.x + d.x * weight, original.y + d.y * weight,
+            original.z + d.z * weight, 'ZYX');
+    }
+
+    function solveElbow(model, changed, upper, forearm, result, weight) {
+        const {shoulder, elbow, wrist, target, pole} = result;
+        const a = shoulder.clone().sub(elbow), b = wrist.clone().sub(elbow);
+        const reach = target.clone().sub(shoulder);
+        const l1 = a.length(), l2 = b.length(), distance = reach.length();
+        if (Math.min(l1, l2, distance) < .0002) return 'Degenerate arm or target';
+        const low = Math.abs(l1 - l2), high = l1 + l2;
+        const d = THREE.MathUtils.clamp(distance, low + .0016, high - .0016);
+        const axis = a.clone().cross(b);
+        if (axis.lengthSq() < 1e-12)
+            axis.set(-1, 0, 0).transformDirection(localFrame(upper, model));
+        const bend = Math.acos(THREE.MathUtils.clamp((l1*l1 + l2*l2 - d*d) / (2*l1*l2), -1, 1));
+        const hinge = new THREE.Quaternion().setFromAxisAngle(axis.normalize(), bend - a.angleTo(b));
+        const bent = b.applyQuaternion(hinge).sub(a);
+        const direction = reach.normalize();
+        const swing = new THREE.Quaternion().setFromUnitVectors(bent.normalize(), direction);
+        const from = a.negate().applyQuaternion(swing).projectOnPlane(direction);
+        const to = pole.clone().sub(shoulder).projectOnPlane(direction);
+        if (from.lengthSq() > 1e-10 && to.lengthSq() > 1e-10) {
+            const twist = Math.atan2(direction.dot(from.clone().cross(to)), from.dot(to));
+            swing.premultiply(new THREE.Quaternion().setFromAxisAngle(direction, twist));
+        }
+        // Both corrections are relative to the original pose. Rotate the child first.
+        function rotate(mesh, turn) {
+            const saved = saveMesh(changed, mesh);
+            const parent = new THREE.Quaternion();
+            for (let node = mesh.parent; node && node !== model; node = node.parent) {
+                const rotation = changed.get(node)?.rotation || node.rotation;
+                parent.premultiply(new THREE.Quaternion().setFromEuler(rotation));
+            }
+            const original = new THREE.Quaternion().setFromEuler(saved.rotation);
+            const solved = parent.clone().invert().multiply(turn).multiply(parent).multiply(original);
+            const euler = saved.rotation.order === 'ZYX' ? saved.rotation :
+                new THREE.Euler().setFromQuaternion(original, 'ZYX');
+            const blended = blendRotation(euler, solved, weight);
+            mesh.matrix.compose(new THREE.Vector3().setFromMatrixPosition(mesh.matrix),
+                new THREE.Quaternion().setFromEuler(blended), saved.scale);
+        }
+        if (weight > 0) {
+            rotate(forearm, hinge);
+            rotate(upper, swing);
+        }
+        return distance > high || distance < low ? 'Out of reach' : '';
+    }
+
+    function fitHand(model, groups, changed, hand, weight) {
+        if (hand.mode === 'off') return;
+        const ik = hand.mode === 'ik';
+        const arm = groups.get(ik ? hand.forearm : hand.arm);
+        const upper = ik && groups.get(hand.upper);
+        if (!arm || (ik && !upper)) return {status: 'Choose ' + (ik ? 'both arm segments' : 'an arm')};
+        if (ik && (arm === upper || !under(arm.parent, upper)))
+            return {status: 'Forearm must descend from upper arm'};
+        const offset = ik ? hand.end : hand.wrist;
+        if (!offset.every(Number.isFinite) || (ik && !hand.pole.every(Number.isFinite)))
+            return {status: 'Check wrist and pole values'};
+        const origin = node => new THREE.Vector3().setFromMatrixPosition(localFrame(node, model));
+        const wrist = () => new THREE.Vector3(...offset).applyMatrix4(localFrame(arm, model));
+        const result = {start: wrist(), wrist: wrist(), base: origin(arm)};
+        if (ik) Object.assign(result, {shoulder: origin(upper), elbow: result.base, pole: new THREE.Vector3(...hand.pole)});
+        const goal = groups.get(hand.target);
+        if (hand.target === pointTarget && hand.point.every(Number.isFinite)) {
+            result.target = new THREE.Vector3(...hand.point);
+        } else if (!goal) {
+            result.status = hand.target === pointTarget ? 'Check point values' : 'No target · showing authored wrist';
+            return result;
+        } else if (under(goal, upper || arm)) {
+            result.status = 'Choose a target outside the arm';
+            return result;
+        } else result.target = origin(goal);
+        let warning = '';
+        if (ik) {
+            warning = solveElbow(model, changed, upper, arm, result, weight);
+            result.elbow = origin(arm);
+        } else if (weight > 0) {
+            const parent = localFrame(arm.parent, model);
+            if (Math.abs(parent.determinant()) < 1e-9) warning = 'Collapsed parent';
+            else {
+                const inverse = parent.invert();
+                const shift = result.target.clone().applyMatrix4(inverse)
+                    .sub(result.wrist.clone().applyMatrix4(inverse)).multiplyScalar(weight);
+                saveMesh(changed, arm);
+                arm.matrix.setPosition(new THREE.Vector3().setFromMatrixPosition(arm.matrix).add(shift));
+            }
+        }
+        result.wrist = wrist();
+        const error = result.wrist.distanceTo(result.target);
+        result.status = [warning, Math.round(weight * 100) + '% fit', error.toFixed(2) + ' px gap']
+            .filter(Boolean).join(' · ');
+        return result;
+    }
+
+    function handWeight(o) {
+        if (o.mode === 'blend') return o.handFit;
+        const clip = Animation.selected;
+        if (/^weapon\.reload(?:\.|$)/.test(clip?.name)) return 0;
+        if (clip?.name === 'weapon.unholster')
+            return o.handFit * THREE.MathUtils.smoothstep(Timeline.time, clip.length - .1, clip.length);
+        return o.handFit;
+    }
+
+    function handOverlay(overlay, side) {
+        const node = element(overlay, 'inset:0;filter:drop-shadow(0 1px 2px #000);display:none;');
+        node.className = 'roa-hand-' + side;
+        node.innerHTML = `<svg width="100%" height="100%" fill="none" stroke-width="2">
+            <path stroke="#e2e7f4" stroke-width="1" stroke-dasharray="3 4"/>
+            <path stroke="#68e2ed"/>
+            <path stroke="#d7a5ff" stroke-dasharray="4 3" stroke-width="1.5"/>
+            <path stroke="#ffce72"/>
+            <circle r="5" stroke="#68e2ed" fill="#11162088"/>
+            <text fill="white" font-size="12" font-weight="bold">${side === 'left' ? 'L' : 'R'}</text>
+        </svg>`;
+        return node;
+    }
+
+    function drawHand(node, view, model, pose) {
+        if (!pose?.wrist) {
+            node.style.display = 'none';
+            return;
+        }
+        const camera = view.camPers;
+        const width = view.width || view.canvas.clientWidth, height = view.height || view.canvas.clientHeight;
+        const mv = new THREE.Matrix4().multiplyMatrices(camera.matrixWorldInverse, model.matrixWorld);
+        const project = point => {
+            if (!point) return;
+            const p = point.clone().applyMatrix4(mv);
+            if (p.z >= -camera.near) return;
+            p.applyMatrix4(camera.projectionMatrix);
+            if (Number.isFinite(p.x + p.y)) return [(1 + p.x) * width / 2, (1 - p.y) * height / 2];
+        };
+        const [ghost, chain, poleLine, diamond, wrist, label] = node.firstChild.children;
+        const start = project(pose.start), end = project(pose.wrist), target = project(pose.target);
+        const joint = project(pose.elbow || pose.base), shoulder = project(pose.shoulder), pole = project(pose.pole);
+        const segment = (a, b) => a && b ? 'M' + a + 'L' + b : '';
+        ghost.setAttribute('d', segment(start, end) + segment(end, target));
+        chain.setAttribute('d', segment(shoulder, joint) + segment(joint, end));
+        poleLine.setAttribute('d', pole ? segment(joint, pole) + 'M' + pole + 'm-6,0h12m-6,-6v12' : '');
+        diamond.setAttribute('d', target ? 'M' + target + 'm0,-10l10,10l-10,10l-10,-10Z' : '');
+        if (end) {
+            wrist.setAttribute('cx', end[0]);
+            wrist.setAttribute('cy', end[1]);
+            label.setAttribute('x', end[0] + 12);
+            label.setAttribute('y', end[1] - 7);
+        }
+        wrist.style.display = label.style.display = end ? '' : 'none';
+        node.style.display = 'block';
+    }
+
     function renderFirstPerson(...args) {
         const state = session;
         const {view, saved, model, display, previous, options: o} = state;
         const auto = model.matrixAutoUpdate;
         if (auto) model.updateMatrix();
         previous.copy(model.matrix);
-        const changed = [], notes = [];
+        const changed = new Map(), notes = [];
         try {
             const blend = o.mode === 'blend';
             const rotation = blend ? blendLayers(state, changed, notes)
@@ -446,20 +771,30 @@
             const aim = blend ? o.aim : Number(['weapon.aim', 'weapon.aim_fire'].includes(Animation.selected?.name));
             updateCamera(state, rotation, aim);
             model.matrixAutoUpdate = false;
-            model.matrix.premultiply(display);
-            model.updateMatrixWorld(true);
             const groups = rigGroups();
             state.refreshBones(groups);
+            model.updateMatrixWorld(true);
+            const weight = handWeight(o);
+            for (const side of sides)
+                state.hands[side] = fitHand(model, groups, changed, o[side], weight);
+            state.reportHands();
+            if (!state.orbit) model.matrix.premultiply(display);
+            model.updateMatrixWorld(true);
             const socket = resolveSocket(groups, view.camPers, o, notes);
-            if (socket && aim) fitSocket(state, socket, aim);
+            const align = !state.orbit && aim && socket;
+            if (align) fitSocket(state, socket, aim);
             const label = socket ? socket.source + ' · ' + socket.name : 'authored pose';
-            const status = ['Fit ' + (socket ? Math.round(aim * 100) : 0) + '% · ' + label, ...notes].join(' — ');
+            const info = state.orbit ? 'Orbit rig · first-person alignment paused' :
+                'Fit ' + (socket ? Math.round(aim * 100) : 0) + '% · ' + label;
+            const status = [info, ...notes].join(' — ');
             if (state.status.textContent !== status) state.status.textContent = status;
             drawSocket(state.axes, view.camPers, o.gizmo && socket &&
-                (aim ? resolveSocket(groups, view.camPers, o, []) : socket));
+                (align ? resolveSocket(groups, view.camPers, o, []) : socket));
+            for (const side of sides)
+                drawHand(state.guides[side], view, model, o.handGuides && state.hands[side]);
             return saved.render.apply(view, args);
         } finally {
-            for (const {mesh, matrix, auto} of changed) {
+            for (const [mesh, {matrix, auto}] of changed) {
                 mesh.matrix.copy(matrix);
                 mesh.matrixAutoUpdate = auto;
             }
@@ -557,14 +892,15 @@
 
         // Blockbench's first-person Display camera, facing straight down -Z.
         const camera = view.camPers;
-        camera.position.set(0, 24, 32.4);
-        const display = displayMatrix(camera);
+        camera.position.copy(displayEye);
+        const display = displayMatrix();
         camera.near = 0.05 * 16;
         camera.zoom = 1;
         camera.updateProjectionMatrix();
         session = {view, saved, display, model: Project.model_3d, previous: new THREE.Matrix4(),
             options: options(Project), ...framing(view)};
         session.axes = socketOverlay(session.overlay);
+        session.guides = Object.fromEntries(sides.map(side => [side, handOverlay(session.overlay, side)]));
         mountControls(session);
         updateInterfacePanels();
         view.resize();
@@ -577,8 +913,8 @@
         title: 'RoA First Person View',
         author: 'Raiders of ARCs',
         icon: 'videocam',
-        description: 'Preview Minecraft hand poses, socket alignment, layer blends and camera animation in AzureLib projects.',
-        version: '1.4.1',
+        description: 'Preview Minecraft hand targets, two-bone IK, socket alignment, layer blends and camera animation in AzureLib projects.',
+        version: '1.5.0',
         min_version: '5.2.0',
         variant: 'both',
         onload() {

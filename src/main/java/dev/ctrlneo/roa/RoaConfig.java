@@ -17,6 +17,7 @@ public class RoaConfig {
         public final ModConfigSpec.DoubleValue aimBlendScale;
         public final ModConfigSpec.DoubleValue sprintBlendSeconds;
         public final ModConfigSpec.DoubleValue actionBlendSeconds;
+        public final ModConfigSpec.DoubleValue handFitStrength;
         public final ModConfigSpec.DoubleValue itemKick;
         public final ModConfigSpec.DoubleValue kickRiseSeconds;
 
@@ -48,6 +49,8 @@ public class RoaConfig {
             builder.pop();
 
             builder.push("animation");
+            handFitStrength = builder.comment("First-person hand target influence. Zero keeps the original arm tracks.")
+                    .defineInRange("handFitStrength", 1.0, 0.0, 1.0);
             aimBlendScale = builder.comment("Multiplier on the item ADS time. Higher gives a softer blend.")
                     .defineInRange("aimBlendScale", 1.0, 0.25, 3.0);
             sprintBlendSeconds = builder.comment("Seconds for sprint pose to reach 98% of the target.")

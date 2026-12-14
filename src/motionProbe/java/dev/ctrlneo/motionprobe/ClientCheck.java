@@ -6,7 +6,11 @@ import dev.ctrlneo.ctrlmotion.api.client.MotionItemRenderer;
 import dev.ctrlneo.roa.foundation.RoaDataComponents;
 import dev.ctrlneo.roa.foundation.animations.animators.GunAzItemAnimator;
 import dev.ctrlneo.roa.foundation.client.renderer.AimSockets;
+import mod.azure.azurelib.common.animation.AzAnimationContext;
+import mod.azure.azurelib.common.animation.AzAnimationTimer;
+import mod.azure.azurelib.common.animation.AzAnimatorConfig;
 import mod.azure.azurelib.common.animation.cache.AzBakedAnimationCache;
+import mod.azure.azurelib.common.animation.cache.AzBoneCache;
 import mod.azure.azurelib.common.model.AzBakedModel;
 import mod.azure.azurelib.common.model.cache.AzBakedModelCache;
 import mod.azure.azurelib.common.render.item.AzItemRendererRegistry;
@@ -27,6 +31,7 @@ import net.neoforged.neoforge.client.event.ViewportEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
@@ -102,6 +107,8 @@ public final class ClientCheck {
         if (sockets) {
             Objects.requireNonNull(model.getBoneOrNull("roa_aim"), name + " aim socket");
             Objects.requireNonNull(model.getBoneOrNull("roa_camera"), name + " camera track");
+        } else {
+            checkRattlerHand(model, item.getDefaultInstance());
         }
         for (boolean left : new boolean[]{false, true})
             checkSockets(name, model, item.getDefaultInstance(), left, sockets);
@@ -112,6 +119,39 @@ public final class ClientCheck {
         if (sockets) {
             for (String clip : new String[]{"weapon.unholster", "weapon.sprinting", "weapon.reload"})
                 Objects.requireNonNull(animations.getAnimation(clip), name + " " + clip);
+        }
+    }
+
+    private static Vector3f anchor(AzBakedModel model, float offsetY, String... path) {
+        var poses = new PoseStack();
+        for (String name : path) RenderUtils.prepMatrixForBone(poses, model.getBoneOrNull(name));
+        RenderUtils.translateToPivotPoint(poses, model.getBoneOrNull(path[path.length - 1]));
+        return poses.last().pose().transformPosition(new Vector3f(0, offsetY / 16, 0)).mul(16);
+    }
+
+    private static void checkRattlerHand(AzBakedModel template, ItemStack stack) {
+        var config = AzAnimatorConfig.defaultConfig();
+        var cache = new AzBoneCache();
+        cache.setActiveModel(template);
+        var model = cache.getBakedModel();
+        var layer = new AzAnimationContext<ItemStack>(cache, config, new AzAnimationTimer(config)).poseLayer();
+        var modifiers = new GunAzItemAnimator("rattler").getPoseModifiers();
+        var arm = model.getBoneOrNull("leftArm");
+        // Reference idle pose from the original Rattler export.
+        arm.updatePosition(-2.35031f, -2.78949f, -15.8518f);
+        arm.updateRotation((float) Math.toRadians(-98.61775), (float) Math.toRadians(34.05444),
+                (float) Math.toRadians(164.85629));
+        var authored = anchor(model, 2, "transform", "parent", "leftArm");
+        var goal = anchor(model, 0, "transform", "parent", "weapon", "roa_left_hand");
+        if (!(authored.distance(goal) < .001f)) throw new AssertionError("Rattler wrist mismatch " + authored + " " + goal);
+        model.getBoneOrNull("weapon").updatePosition(1, -2, .5f);
+        goal = anchor(model, 0, "transform", "parent", "weapon", "roa_left_hand");
+        for (float weight : new float[]{0, .5f, 1, 0}) {
+            layer.setWeight("leftHand", weight);
+            layer.apply(modifiers, stack, 0);
+            var actual = anchor(model, 2, "transform", "parent", "leftArm");
+            if (!(actual.distance(authored.lerp(goal, weight, new Vector3f())) < .001f))
+                throw new AssertionError("Rattler hand fit at " + weight + " was " + actual);
         }
     }
 

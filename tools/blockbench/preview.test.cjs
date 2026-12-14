@@ -158,6 +158,20 @@ if (process.argv[2]) {
     assert.equal(reference.length, frames.length);
     reference.forEach((line, i) => JSON.parse(line.slice(line.indexOf('['))).forEach((n, j) => near(frames[i][j], n)));
 }
+// A temporary target in the mixed pose should project to the same point as
+// its socket even after display, camera motion and full positional alignment.
+view.width = 800;
+view.height = 450;
+set('host', '');
+set('hand_target', 'roa_aim');
+field('handGuides').click();
+view.render();
+const projectedWrist = view.node.querySelector('.roa-hand-left circle');
+assert.equal(projectedWrist.style.display, '');
+near(+projectedWrist.getAttribute('cx'), 400);
+near(+projectedWrist.getAttribute('cy'), 225);
+groups.forEach((g, i) => assert.ok(g.mesh.matrixWorld.equals(before[i]) && g.mesh.matrixAutoUpdate));
+set('host', 'roa_aim');
 set('optic', 'weaponbody');
 view.render();
 assert.match(status(), /optic · weaponbody/);
@@ -206,9 +220,176 @@ near(camera.fov, 56);
 Animation.all = bb.animations.filter(a => a.name !== 'weapon.sprinting');
 view.render();
 assert.match(status(), /Missing weapon.sprinting/);
+// Use the real one-piece Rattler hierarchy, then the same segmented arm as HandFittingCheck.
+toggle();
+const originalGroups = groups.splice(0);
+const rattler = JSON.parse(fs.readFileSync(path.replace('kettle', 'rattler')));
+const rig = new THREE.Group();
+globalThis.Project = {model_3d: rig};
+function add(name, parent, ...position) {
+    const mesh = new THREE.Group();
+    const g = {name, mesh, parent, uuid: name};
+    (parent?.mesh || rig).add(mesh);
+    mesh.rotation.order = 'ZYX';
+    mesh.position.set(...position);
+    mesh.fix_position = mesh.position.clone();
+    mesh.fix_rotation = mesh.rotation.clone();
+    groups.push(g);
+    return g;
+}
+function loadRattler(nodes, parent) {
+    for (const n of nodes.filter(n => n.uuid)) {
+        const data = rattler.groups.find(g => g.uuid === n.uuid);
+        const position = data.origin.map((x, i) => x - (parent?.origin[i] || 0));
+        const g = add(data.name, parent, ...position);
+        g.origin = data.origin;
+        loadRattler(n.children, g);
+    }
+}
+loadRattler(rattler.outliner);
+const onePiece = group('leftArm').mesh;
+onePiece.position.add(new THREE.Vector3(2.35031, -2.78949, -15.8518));
+onePiece.rotation.set(...[-98.61775,34.05444,164.85629].map(d => d * Math.PI / 180), 'ZYX');
+const carrier = group('weapon').mesh;
+const handStatus = () => panel.node.querySelector('.hand-status').textContent;
+let drawn;
+view.render = () => {
+    drawn = onePiece.matrix.clone();
+    if (interrupt) throw Error('interrupted');
+};
+Animation.selected = {name: 'weapon.idle'};
+toggle();
+panel.node.querySelector('.hands').open = true;
+field('handGuides').click();
+view.render();
+assert.match(handStatus(), /100% fit · 0.00 px/);
+const leftGuide = view.node.querySelector('.roa-hand-left');
+assert.equal(leftGuide.style.display, 'block');
+assert.ok(leftGuide.querySelector('path:nth-child(4)').getAttribute('d').startsWith('M'));
+const initial = onePiece.matrix.clone();
+carrier.position.x = 2;
+for (const strength of [0, .5, 1]) {
+    set('handFit', strength);
+    view.render();
+    near(drawn.elements[12], initial.elements[12] + strength * 2);
+    assert.ok(onePiece.matrix.equals(initial));
+}
+for (const name of ['weapon.reload', 'weapon.reload.3round', 'weapon.unholster']) {
+    Animation.selected = {name, length: 1};
+    globalThis.Timeline = {time: .1};
+    view.render();
+    assert.ok(drawn.equals(initial));
+}
+Timeline.time = .95;
+view.render();
+near(drawn.elements[12], initial.elements[12] + 1);
+Animation.selected = {name:'weapon.idle'};
+set('hand_target', 'leftArm');
+view.render();
+assert.match(handStatus(), /outside/);
+assert.ok(drawn.equals(initial));
+set('hand_wrist_0', '');
+view.render();
+assert.match(handStatus(), /Check wrist/);
+assert.equal(leftGuide.style.display, 'none');
+set('hand_wrist_0', 0);
+set('hand_target', '');
+view.render();
+panel.node.querySelector('.hand-fields button').click();
+set('hand_point_0', Number(field('hand_point_0').value) + 1);
+view.render();
+near(drawn.elements[12], initial.elements[12] + 1);
+set('side', 'right');
+view.render();
+assert.match(handStatus(), /No target/);
+set('side', 'left');
+assert.equal(field('hand_target').value, '@preview');
+interrupt = true;
+assert.throws(() => view.render(), /interrupted/);
+interrupt = false;
+assert.ok(onePiece.matrix.equals(initial) && onePiece.matrixAutoUpdate);
+toggle();
+
+groups.length = 0;
+const testModel = new THREE.Group();
+globalThis.Project = {model_3d: testModel};
+const root = add('transform', null, 0, 0, 0);
+testModel.add(root.mesh);
+const upper = add('leftUpperArm', root, 0, 6, 0);
+const forearm = add('leftForearm', upper, 0, -6, 0);
+const moving = add('carrier', root, 0, 1, 0);
+const target = add('roa_left_hand', moving, 4, -2, -3);
+root.mesh.rotation.set(.25, -.4, .1, 'ZYX');
+let tip, joint;
+view.render = () => {
+    tip = new THREE.Vector3(0, -6, 0).applyMatrix4(forearm.mesh.matrixWorld).applyMatrix4(testModel.matrixWorld.clone().invert());
+    joint = new THREE.Vector3().setFromMatrixPosition(forearm.mesh.matrixWorld).applyMatrix4(testModel.matrixWorld.clone().invert());
+};
+toggle();
+panel.node.querySelector('.hands').open = true;
+field('handGuides').click();
+assert.equal(field('hand_mode').value, 'ik');
+[-8, 1, -1].forEach((v,i) => set('hand_pole_' + i, v));
+// Model-space wrist coordinates sampled from AzureLib 3.2.11 via HandFittingCheck.
+for (const [weight, expected] of [
+    [0, [1.155553, -5.726721, -1.367245]],
+    [.5, [1.909542, -2.066138, -6.001275]],
+    [1, [2.941306, .578537, -4.137433]]
+]) {
+    moving.mesh.rotation.set(.1, weight * .6, -.2, 'ZYX');
+    set('handFit', weight);
+    view.render();
+    assert.ok(tip.distanceTo(new THREE.Vector3(...expected)) < .01, 'IK at ' + weight + ' got ' + tip.toArray());
+    assert.ok(upper.mesh.matrixAutoUpdate && forearm.mesh.matrixAutoUpdate);
+    assert.equal(upper.mesh.rotation.x, 0);
+}
+const full = tip.clone(), bent = joint.clone();
+const eye = camera.position.clone();
+field('orbit').click();
+view.render();
+assert.match(status(), /Orbit rig/);
+assert.ok(controls.enabled && !controls.unlinked);
+assert.ok(tip.distanceTo(full) < .001);
+const wristGuide = view.node.querySelector('.roa-hand-left circle');
+const projected = tip.clone().project(camera);
+near(+wristGuide.getAttribute('cx'), (1 + projected.x) * 400);
+near(+wristGuide.getAttribute('cy'), (1 - projected.y) * 225);
+camera.position.x += 3;
+const orbitEye = camera.position.clone();
+field('orbit').click();
+view.render();
+assert.ok(camera.position.equals(eye) && !controls.enabled && controls.unlinked);
+field('orbit').click();
+view.render();
+assert.ok(camera.position.equals(orbitEye));
+field('orbit').click();
+set('hand_pole_0', 8);
+view.render();
+assert.ok(tip.distanceTo(full) < .001 && joint.distanceTo(bent) > 1);
+moving.mesh.position.x = 80;
+view.render();
+assert.match(handStatus(), /Out of reach/);
+const shoulder = new THREE.Vector3(0,6,0).applyEuler(root.mesh.rotation);
+assert.ok(Math.abs(tip.distanceTo(shoulder) - 12) < .01);
+set('hand_upper', 'carrier');
+view.render();
+assert.match(handStatus(), /descend/);
+set('hand_upper', 'leftUpperArm');
+target.name = 'gone';
+view.render();
+assert.match(handStatus(), /No target/);
+field('orbit').click();
+panel.node.querySelector('.reset').click();
+view.render();
+assert.ok(!field('orbit').checked && !controls.enabled && camera.position.equals(eye));
+toggle();
+groups.splice(0, groups.length, ...originalGroups);
+globalThis.Project = project;
+view.render = render;
+toggle();
 plugin.onunload();
 assert.deepEqual(toolbar.children, ['_']);
 assert.deepEqual(toolbar.postload, [['roa_kettle_view', 1], ['roa_item_settings', 2]]);
 assert.deepEqual(events, {});
 assert.equal(view.render, render);
-console.log('Passed 18 Kettle blend frames, overrides, fallback, draw cleanup and project isolation.');
+console.log('Passed 18 Kettle blend frames, overrides, fallback, draw cleanup, project isolation, Rattler hand targets, two-bone IK and orbit projection.');

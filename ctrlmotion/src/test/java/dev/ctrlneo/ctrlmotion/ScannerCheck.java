@@ -5,6 +5,7 @@ import dev.ctrlneo.ctrlmotion.api.ImpulseCheck;
 import dev.ctrlneo.ctrlmotion.api.PoseBlend;
 import dev.ctrlneo.ctrlmotion.api.client.AnimationLayer;
 import dev.ctrlneo.ctrlmotion.api.client.CameraTrack;
+import dev.ctrlneo.ctrlmotion.api.client.HandFittingCheck;
 import dev.ctrlneo.ctrlmotion.api.client.SocketCheck;
 import mod.azure.azurelib.common.animation.*;
 import mod.azure.azurelib.common.animation.controller.AzAnimationControllerContainer;
@@ -89,6 +90,7 @@ public final class ScannerCheck extends AzAnimator<String, String> {
 
         ImpulseCheck.run();
         SocketCheck.run();
+        HandFittingCheck.run();
         var left = new ScannerCheck();
         var right = new ScannerCheck();
         for (int i = 0; i < 12; ++i) {

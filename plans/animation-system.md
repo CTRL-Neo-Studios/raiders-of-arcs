@@ -14,6 +14,7 @@ The [bundled animation library plan](animation-library.md) defines how to give t
 | Draw | Local selection | Plays once and yields to movement and aim |
 | Fire | Server acceptance | First-person detail tracks only |
 | Reload | Synchronized item state | Blend into the first frame and release the last visible pose. Repeated sequences stay at full weight. |
+| Hand targets | Client pose modifiers | Fit each wrist after clip sampling. Draw and reload reduce the weight of both hands. |
 | Aim socket | First-person renderer | Tries an optic, an oriented host socket and then the positional pivot. Yields to reload. |
 | Item kick | First-person renderer | Independent impulse applied to the whole rig after fitting |
 
@@ -45,9 +46,13 @@ The [authoring guide](../README.md#oriented-sockets-and-optics) describes the op
 
 The [RoA Preview panel](../README.md#roa-preview-panel) supports clip playback, continuous sprint and aim weights, socket axes, host and optic overrides and camera controls. All preview transforms are scoped to one draw. Kettle's frame-zero socket matrices were compared with AzureLib and CtrlMotion for all combinations of 0, 0.5 and 1 on both sliders, with positional and oriented bindings. The Node test keeps representative reference positions. Live input timing and action layers still need in-game review.
 
-## Next change
+## Hand fitting prototype
 
-**Prototype hand fitting on a second rig.** Start with a named hand target and a wrist offset. Test AzureLib's IK facilities on a segmented test arm before changing the existing single-piece Minecraft arms. Fade target influence to zero during authored hand motion. Keep the original arm tracks available for comparison.
+Rattler has one optional left-hand target. Its original idle and aim tracks remain the baseline. The [authoring guide](../README.md#hand-targets-and-ik) describes offsets, strength and the optional segmented rig. CtrlMotion delegates elbow bending to AzureLib's two-bone solver on a separate test arm. The tests cover partial weights, moving targets, missing targets, model replacement and unreachable positions.
+
+The [Blockbench hand preview](../README.md#previewing-hand-targets) implements one-piece fitting and a JavaScript version of the two-bone solve. The regression test compares wrist positions against an AzureLib fixture at 0%, 50% and 100% influence with a 0.01 model pixel tolerance. Orbit view keeps hand fitting active outside first-person framing. Preview overrides remain local to the open project.
+
+Before switching a playable model to segmented arms, check elbow direction and skin seams through the full range of poses. Compare action interruptions in Minecraft because the preview only approximates action weights.
 
 ## Checks to keep
 

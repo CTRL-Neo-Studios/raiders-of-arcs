@@ -50,10 +50,25 @@ Start the updated client once to generate the **[animation]** section of `config
 | `aimBlendScale` | 1.0 | 0.25–3 | Multiplies the item's aim duration for pose, zoom and mouse sensitivity |
 | `sprintBlendSeconds` | 0.22 | 0.05–0.8 | Seconds to reach 98% of the sprint pose or return to rest |
 | `actionBlendSeconds` | 0.10 | 0–0.2 | Crossfade at draw exit, reload entrance and reload exit |
+| `handFitStrength` | 1.0 | 0–1 | Influence of hand targets in first person. Zero restores the authored arm tracks. |
 | `itemKick` | 1.0 | 0–2 | Strength of the first-person model impulse |
 | `kickRiseSeconds` | 0.055 | 0.015–0.15 | Seconds for the camera impulse to peak |
 
 For a softer feel, try 1.25 for aim, 0.28 seconds for sprint and 0.14 seconds for actions. Set `itemKick` to zero to isolate camera recovery. The separate `accessibility.cameraMotion` control scales the authored camera track.
+
+### Hand targets and IK
+
+Rattler demonstrates one-piece fitting. Its empty `roa_left_hand` group under `weapon` matches the original idle wrist, so the resting pose should look unchanged. Kettle still uses its original arm animation.
+
+1. Add an empty `roa_left_hand` or `roa_right_hand` group to the moving part the hand should follow. Keep it outside the arm hierarchy.
+2. Position the target pivot at the desired contact point. The default wrist point sits two model pixels along the arm's local +Y axis from its pivot. Fitting moves the arm while preserving its keyed rotation and scale.
+3. Use [Hands & IK](#previewing-hand-targets) to compare 0%, 50% and 100% fit before exporting. Enable **Export Empty Groups**, run `gradlew.bat processResources` and reload resources with **F3+T**. The corresponding `animation.handFitStrength` values in `roa-client.toml` are 0, 0.5 and 1.
+
+Draw and reload fade the target influence out with their own layer weights. The original clips continue to run underneath. A missing target leaves the arm alone.
+
+For a segmented test rig, supply `leftUpperArm` and `leftForearm` bone names alongside the `leftHand` target in the rig's socket map. The right side uses the corresponding `right` keys. The forearm must descend from its upper arm. RoA assumes a six-pixel forearm extending down local Y. Use a custom mesh for these segments and omit the corresponding vanilla arm. The bundled models keep their single-piece arms.
+
+CtrlMotion's [HandFitting](ctrlmotion/src/main/java/dev/ctrlneo/ctrlmotion/api/client/HandFitting.java) exposes separate rigid and two-bone pose modifiers. Each takes a local wrist offset in Blockbench pixels. The two-bone solver also accepts a model-space pole point to guide the elbow. See [HandFittingCheck](ctrlmotion/src/test/java/dev/ctrlneo/ctrlmotion/api/client/HandFittingCheck.java) for the segmented example.
 
 ### Authoring an aim socket
 
@@ -106,6 +121,7 @@ If an older pinned camera button shows guides without a panel, turn it off using
 
 - **Selected clip** follows Blockbench playback and scrubbing. `weapon.aim` and `weapon.aim_fire` use full aim alignment. Use this mode for editing individual clips, including reload.
 - **Blend layers** samples `weapon.idle`, then `weapon.sprinting`, then `weapon.aim` at the timeline time. Sprint and ADS each override only keyed channels. Drag either slider or click **Idle**, **Sprint** or **Aim** for a preset. The selected animation and keyframes stay unchanged. Missing clips are reported in the panel.
+- **[Hands & IK](#previewing-hand-targets)** shows both wrist positions, hand targets and elbow bends. Use **Orbit rig** to see outside the first-person frame.
 - **Pivot** defaults to `roa_aim` for positional centering. Enable **Show socket axes** to see the gold pivot, white eye ring, red right, green up and blue forward directions. At full alignment the forward line can appear as a point. Reduce ADS to inspect it from an angle.
 - **Host socket** and **Optic override** let you choose groups under `transform` and enter the X, Y and Z components of `eye_offset` (model pixels), `forward` and `up`. Choose **None** to disable either binding. The status shows which binding resolved. Invalid axes and missing groups fall back in the [game's order](#oriented-sockets-and-optics).
 - **Camera & framing** adjusts the full-aim FOV multiplier, motion strength and guides. **Reset preview** restores the defaults and keeps the item JSON override.
@@ -113,6 +129,17 @@ If an older pinned camera button shows guides without a panel, turn it off using
 For a quick Kettle comparison, click **Aim**, enable **Show socket axes** and choose `roa_aim` under **Host socket**. Set the optic bone to the same group and its eye Y to 1. Move ADS from 100% to 50% to see the offset during the blend. Switch the optic back to **None** to compare the host.
 
 Settings live only in the open project session. Enter component values manually. The plugin does not read equipped items, add attachment geometry, or export preview settings. Check action timing, input transitions and procedural effects in Minecraft.
+
+### Previewing hand targets
+
+With **RoA First Person View v1.5.0** or later, open **Animate → View → Show RoA Preview Panel**. Expand **Hands & IK** and enable **Show hand guides**. Try Rattler's idle clip first. The cyan **L** wrist circle should sit inside the gold target diamond. The **R** circle shows the authored right wrist. **Orbit rig** lets you rotate and zoom around both arms while scrubbing or blending. Turn it off to return to first person.
+
+- **Fit** controls both arms. At 0% you see the authored pose. The dashed line shows the path from the original wrist through its fitted position to the target. The panel reports the remaining gap in model pixels. Hiding the guides leaves fitting active.
+- **Hand** selects which side to configure. Scroll within the panel for the bone selectors and XYZ fields. **One piece** shifts the arm while retaining its rotation. **Two-bone IK** bends the upper arm and forearm toward the target. The purple plus is the elbow pole. Move it to change the bend direction. **Out of reach** means the chain has reached its length limit. Choose **Off** to disable one side.
+- **Target** defaults to `roa_left_hand` or `roa_right_hand`. If the group is missing, the wrist stays on its authored track. Try **Pin current wrist** on Kettle, move **Point** by a few pixels and drag **Fit** to compare poses. Select the original target again to follow its animation.
+- **Wrist** is an offset from the arm or forearm pivot in that bone's local axes. **Point** and **Pole** use model coordinates. The preview looks for `leftArm` or a `leftUpperArm` and `leftForearm` pair, with equivalent names on the right. Map other names manually in the panel and in the game's rig profile.
+
+Selected reload clips keep their authored hand motion. The unholster preview restores fitting over the final 0.1 seconds. Check live interruptions and crossfades in Minecraft. Preview points, offsets and bone selections are temporary. The plugin never creates bones or bakes keyframes.
 
 ### Editing camera motion
 

@@ -140,6 +140,8 @@ public final class AnimationPlaybackCheck extends AzAnimator<String, String> {
             if (!dispatched && kettle) {
                 double t = Math.clamp(Math.min(tick - 29, 155 - tick) / 2, 0, 1);
                 near(layers.reloadWeight(), t * t * (3 - 2 * t));
+                if (tick == 1) near(layers.handFitWeight(), 0);
+                if (tick >= 8) near(layers.handFitWeight(), 1 - layers.reloadWeight());
                 if (tick > 29 && tick < 155) {
                     near(action.sampleTick(), Math.clamp(tick - 33, 0, 120));
                 }
@@ -264,9 +266,11 @@ public final class AnimationPlaybackCheck extends AzAnimator<String, String> {
         animate("item", 0);
         near(action.sampleTick(), 3);
         near(layers.reloadWeight(), .5);
+        near(layers.handFitWeight(), .5);
         layers.reload("item", profile, cancelled, sequential, 119, 2);
         animate("item", 0);
         near(layers.reloadWeight(), 0);
+        near(layers.handFitWeight(), 1);
         layers.reload("item", profile, first.startNextSequence(120, 3), sequential, 123, 2);
         animate("item", 0);
         near(action.sampleTick(), 3);
