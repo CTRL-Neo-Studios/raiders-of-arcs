@@ -35,7 +35,7 @@ final class PeerClient {
     private static final Set<Long> played = new LinkedHashSet<>();
     private static boolean rejoining, sawSprint, sawAim, recovered, cameraChecked;
     private static boolean aimDuringBlend, sawEntrance, sawExit;
-    private static boolean checkingCamera;
+    private static boolean checkingCamera, sawOptic, sawBare;
     private static int frame, round;
     private static long previousStart;
     private static double previousTick;
@@ -139,6 +139,7 @@ final class PeerClient {
         }
         if (frame == 245) {
             require(sawAim && (!OWNER || sawSprint && aimDuringBlend), "Missing sprint-to-aim blend");
+            require(sawBare && sawOptic, "Missing bare or equipped stack");
             require(copies.size() == 2, "Expected two item identities: " + copies);
             require(actions.size() == 2 * (round + 1), "Missing action: " + actions);
             require(played.equals(actions), "Missing main playback: " + played + " vs " + actions);
@@ -183,6 +184,15 @@ final class PeerClient {
     private static void trace(ItemStack stack, long gameTime) {
         UUID id = AzItemIdentity.peek(stack);
         var state = stack.get(RoaDataComponents.GUN_STATE.get());
+        var parts = stack.get(RoaDataComponents.GUN_ATTACHMENTS.get());
+        if (parts != null) {
+            if (parts.optic().isEmpty()) sawBare = true;
+            else {
+                require(ServerCheck.OPTIC.equals(parts.optic().get(RoaDataComponents.AIM_SOCKET.get())),
+                        "Lost optic binding during stack synchronization");
+                sawOptic = true;
+            }
+        }
         var view = OWNER ? AzItemAnimatorView.FIRST_PERSON : AzItemAnimatorView.DEFAULT;
         var animator = id == null ? null : AzIdentifiableItemStackAnimatorCache.getInstance().getOrNull(id, view);
         var controller = animator == null ? null : animator.getAnimationControllerContainer().getOrNull("reload");

@@ -24,6 +24,7 @@
   "tooltip.roa.hold_shift": "Hold Shift",
   "tooltip.roa.armor_penetration": "Armor Penetration: %s",
   "tooltip.roa.attachments": "Attachments",
+  "tooltip.roa.attachment_slot.optic": "Optic",
   "tooltip.roa.extended_mag_bonus": "Extended Mag Bonus: %s",
   "tooltip.roa.durability": "Durability: %s/%s",
   "tooltip.roa.reloading": "Reloading... %s",

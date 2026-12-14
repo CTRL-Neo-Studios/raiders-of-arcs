@@ -8,7 +8,8 @@ public enum AttachmentSlot implements StringRepresentable {
     MUZZLE("muzzle", "Muzzle"),
     UNDERBARREL("underbarrel", "Underbarrel"),
     MAGAZINE("magazine", "Magazine"),
-    STOCK("stock", "Stock");
+    STOCK("stock", "Stock"),
+    OPTIC("optic", "Optic");
 
     public static final Codec<AttachmentSlot> CODEC = StringRepresentable.fromEnum(AttachmentSlot::values);
 

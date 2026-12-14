@@ -13,14 +13,15 @@ public record GunAttachmentsComponent(
         ItemStack muzzle,
         ItemStack underbarrel,
         ItemStack magazine,
-        ItemStack stock
+        ItemStack stock,
+        ItemStack optic
 ) {
     public static final GunAttachmentsComponent EMPTY = new GunAttachmentsComponent(
-            ItemStack.EMPTY,
-            ItemStack.EMPTY,
-            ItemStack.EMPTY,
-            ItemStack.EMPTY
-    );
+            ItemStack.EMPTY, ItemStack.EMPTY, ItemStack.EMPTY, ItemStack.EMPTY, ItemStack.EMPTY);
+
+    public GunAttachmentsComponent(ItemStack muzzle, ItemStack underbarrel, ItemStack magazine, ItemStack stock) {
+        this(muzzle, underbarrel, magazine, stock, ItemStack.EMPTY);
+    }
 
     /**
      * Get attachment in specific slot
@@ -31,6 +32,7 @@ public record GunAttachmentsComponent(
             case UNDERBARREL -> underbarrel;
             case MAGAZINE -> magazine;
             case STOCK -> stock;
+            case OPTIC -> optic;
         };
     }
 
@@ -39,10 +41,11 @@ public record GunAttachmentsComponent(
      */
     public GunAttachmentsComponent withAttachment(AttachmentSlot slot, ItemStack stack) {
         return switch (slot) {
-            case MUZZLE -> new GunAttachmentsComponent(stack, underbarrel, magazine, stock);
-            case UNDERBARREL -> new GunAttachmentsComponent(muzzle, stack, magazine, stock);
-            case MAGAZINE -> new GunAttachmentsComponent(muzzle, underbarrel, stack, stock);
-            case STOCK -> new GunAttachmentsComponent(muzzle, underbarrel, magazine, stack);
+            case MUZZLE -> new GunAttachmentsComponent(stack, underbarrel, magazine, stock, optic);
+            case UNDERBARREL -> new GunAttachmentsComponent(muzzle, stack, magazine, stock, optic);
+            case MAGAZINE -> new GunAttachmentsComponent(muzzle, underbarrel, stack, stock, optic);
+            case STOCK -> new GunAttachmentsComponent(muzzle, underbarrel, magazine, stack, optic);
+            case OPTIC -> new GunAttachmentsComponent(muzzle, underbarrel, magazine, stock, stack);
         };
     }
 
@@ -92,7 +95,7 @@ public record GunAttachmentsComponent(
      */
     public boolean hasAnyAttachments() {
         return !muzzle.isEmpty() || !underbarrel.isEmpty() ||
-                !magazine.isEmpty() || !stock.isEmpty();
+                !magazine.isEmpty() || !stock.isEmpty() || !optic.isEmpty();
     }
 
     /**
@@ -104,6 +107,7 @@ public record GunAttachmentsComponent(
         if (!underbarrel.isEmpty()) count++;
         if (!magazine.isEmpty()) count++;
         if (!stock.isEmpty()) count++;
+        if (!optic.isEmpty()) count++;
         return count;
     }
 }

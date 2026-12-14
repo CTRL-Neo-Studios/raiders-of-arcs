@@ -1,5 +1,6 @@
 package dev.ctrlneo.roa.foundation;
 
+import dev.ctrlneo.ctrlmotion.api.SocketBinding;
 import dev.ctrlneo.roa.Roa;
 import dev.ctrlneo.roa.foundation.data.codecs.RoaDataCodecs;
 import dev.ctrlneo.roa.foundation.data.components.*;
@@ -49,6 +50,14 @@ public class RoaDataComponents {
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Boolean>> AIMING =
             Roa.DATA_COMPONENTS.register("aiming", () ->
                     DataComponentType.<Boolean>builder().networkSynchronized(ByteBufCodecs.BOOL).build());
+
+    // Optional on both a host stack and its optic. Data only, safe on a dedicated server.
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<SocketBinding>> AIM_SOCKET =
+            Roa.DATA_COMPONENTS.register("aim_socket", () ->
+                    DataComponentType.<SocketBinding>builder()
+                            .persistent(RoaDataCodecs.AIM_SOCKET)
+                            .networkSynchronized(ByteBufCodecs.fromCodec(RoaDataCodecs.AIM_SOCKET))
+                            .build());
 
     // Attachment components
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<AttachmentModifiersComponent>> ATTACHMENT_MODIFIERS =

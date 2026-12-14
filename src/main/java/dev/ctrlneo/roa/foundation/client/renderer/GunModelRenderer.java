@@ -43,11 +43,7 @@ final class GunModelRenderer extends MotionItemRenderer {
             float weight = AdsStateManager.weight(Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true));
             var animator = itemRendererPipeline.getRenderer().getAnimator();
             if (animator instanceof GunAzItemAnimator gun) weight *= 1 - gun.reloadWeight();
-            String aim = rig.sockets().get("aim");
-            if (weight > 0 && aim != null) {
-                AzBone socket = context.bakedModel().getBoneOrNull(aim);
-                if (socket != null) centerSocket(poses, socket, weight);
-            }
+            if (weight > 0) AimSockets.fit(poses, context.bakedModel(), rig, context.animatable(), weight);
             // Kick follows socket fitting so the fit never cancels the impulse.
             float pitch = RecoilManager.itemPitch();
             float yaw = RecoilManager.itemYaw();

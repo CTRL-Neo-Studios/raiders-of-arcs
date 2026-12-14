@@ -59,7 +59,32 @@ For a softer feel, try 1.25 for aim, 0.28 seconds for sprint and 0.14 seconds fo
 
 Keep the model and arms under the `transform` root. Add one empty group named `roa_aim` under the animated body, as in Kettle. Move its pivot to the point you want centered. With **Export Empty Groups** enabled, export geometry along with your animation edits. On `weapon.aim`, the RoA preview and game center that pivot horizontally and vertically. The pose still sets rotation, depth and arm placement. Models without this group use their authored pose.
 
-The game adds procedural motion to the whole first-person model after socket alignment. The first-person firing layer reads only `trigger` and `blowback_slider` tracks. Keep the full firing clips for third person. Blockbench shows the authored clips and socket fit. Check dynamic blends and procedural kick in Minecraft.
+### Oriented sockets and optics
+
+Use `.aimSocket(new SocketBinding("roa_aim"))` on a new gun builder to align both the position and the orientation. An optic can supply a different binding through the `roa:aim_socket` component on its own ItemStack. The named bone must belong to the host model under the rig root. Only the local player's first-person main hand uses this fit.
+
+The component accepts the following JSON. Only `bone` is required.
+
+```json
+{
+  "bone": "roa_aim",
+  "forward": [0, 0, -1],
+  "up": [0, 1, 0],
+  "eye_offset": [0, 0, 0]
+}
+```
+
+Set `forward` and `up` in the animated bone's local AzureLib axes. They must be finite, nonzero and independent. At full aim, forward points into the screen and up sets roll. The view centers the point `pivot + eye_offset` at the original pivot depth. The offset is in bone-local model pixels (16 per block). For example, `[0, 1, 0]` centers a point one pixel above the pivot. No left-hand sign changes are needed in the data.
+
+The renderer tries the optic, the host's oriented binding, then the rig's positional pivot. Missing bones fall through to the next choice. With no usable socket, the animation plays as authored. Reload reduces the fit weight. Procedural motion runs after alignment. Blockbench currently previews the positional pivot. Check oriented bindings and live blends in Minecraft.
+
+For a development test, use a vanilla stack as a stand-in for a future optic in a test world. This exercises the binding without registering new content or adding a menu.
+
+```mcfunction
+/give @s roa:kettle[roa:gun_attachments={muzzle:{},underbarrel:{},magazine:{},stock:{},optic:{id:"minecraft:spyglass",count:1,components:{"roa:aim_socket":{bone:"roa_aim",eye_offset:[0.0d,1.0d,0.0d]}}}}]
+```
+
+Existing saves load with an empty optic slot. Use matching RoA builds on client and server because the attachment stream includes a fifth stack. The first-person firing layer reads only `trigger` and `blowback_slider` tracks. Keep the full firing clips for third person.
 
 After exporting from Blockbench, run `gradlew.bat processResources` and use **F3+T** in the development client. Gradle sorts numeric keyframes in the packaged copy so whole-second keys cannot jump ahead of fractional ones. Run `gradlew.bat checkAnimationPlayback` for a headless AzureLib check. Restart the client after Java changes.
 

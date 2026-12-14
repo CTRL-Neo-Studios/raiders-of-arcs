@@ -1,7 +1,9 @@
 package dev.ctrlneo.roa.foundation.data.codecs;
 
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import dev.ctrlneo.ctrlmotion.api.SocketBinding;
 import dev.ctrlneo.roa.foundation.data.components.*;
 import dev.ctrlneo.roa.foundation.data.structures.GunFireMode;
 import io.netty.buffer.ByteBuf;
@@ -11,6 +13,7 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 
 public class RoaDataCodecs {
     public static final Codec<GunFireModesComponent> GUN_FIRE_MODES_COMPONENT_CODEC =
@@ -148,12 +151,23 @@ public class RoaDataCodecs {
     public static final StreamCodec<ByteBuf, AttachmentModifiersComponent> STREAM_ATTACHMENT_MODIFIERS_COMPONENT_CODEC =
             AttachmentModifiersComponent.STREAM_CODEC;
 
+    public static final Codec<SocketBinding> AIM_SOCKET = RecordCodecBuilder.<SocketBinding>create(instance ->
+            instance.group(
+                    Codec.STRING.fieldOf("bone").forGetter(SocketBinding::bone),
+                    Vec3.CODEC.optionalFieldOf("forward", SocketBinding.FORWARD).forGetter(SocketBinding::forward),
+                    Vec3.CODEC.optionalFieldOf("up", SocketBinding.UP).forGetter(SocketBinding::up),
+                    Vec3.CODEC.optionalFieldOf("eye_offset", Vec3.ZERO).forGetter(SocketBinding::eyeOffset)
+            ).apply(instance, SocketBinding::new)).validate(binding -> binding.isValid()
+                    ? DataResult.success(binding)
+                    : DataResult.error(() -> "Expected a named socket, finite offset and independent forward/up axes"));
+
     public static final Codec<GunAttachmentsComponent> GUN_ATTACHMENTS_COMPONENT_CODEC =
             RecordCodecBuilder.create(instance -> instance.group(
                     ItemStack.OPTIONAL_CODEC.fieldOf("muzzle").forGetter(GunAttachmentsComponent::muzzle),
                     ItemStack.OPTIONAL_CODEC.fieldOf("underbarrel").forGetter(GunAttachmentsComponent::underbarrel),
                     ItemStack.OPTIONAL_CODEC.fieldOf("magazine").forGetter(GunAttachmentsComponent::magazine),
-                    ItemStack.OPTIONAL_CODEC.fieldOf("stock").forGetter(GunAttachmentsComponent::stock)
+                    ItemStack.OPTIONAL_CODEC.fieldOf("stock").forGetter(GunAttachmentsComponent::stock),
+                    ItemStack.OPTIONAL_CODEC.optionalFieldOf("optic", ItemStack.EMPTY).forGetter(GunAttachmentsComponent::optic)
             ).apply(instance, GunAttachmentsComponent::new));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, GunAttachmentsComponent> STREAM_GUN_ATTACHMENTS_COMPONENT_CODEC =
@@ -162,6 +176,7 @@ public class RoaDataCodecs {
                     ItemStack.OPTIONAL_STREAM_CODEC, GunAttachmentsComponent::underbarrel,
                     ItemStack.OPTIONAL_STREAM_CODEC, GunAttachmentsComponent::magazine,
                     ItemStack.OPTIONAL_STREAM_CODEC, GunAttachmentsComponent::stock,
+                    ItemStack.OPTIONAL_STREAM_CODEC, GunAttachmentsComponent::optic,
                     GunAttachmentsComponent::new
             );
 

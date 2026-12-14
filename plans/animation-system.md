@@ -14,7 +14,7 @@ The [bundled animation library plan](animation-library.md) defines how to give t
 | Draw | Local selection | Plays once and yields to movement and aim |
 | Fire | Server acceptance | First-person detail tracks or full third-person clip |
 | Reload | Synchronized item state | Blend into the first frame and release the last visible pose. Repeated sequences stay at full weight. |
-| Aim socket | First-person renderer | Centers the animated pivot as aim increases, yielding to reload |
+| Aim socket | First-person renderer | Tries an optic, an oriented host socket and then the positional pivot. Yields to reload. |
 | Item kick | First-person renderer | Independent impulse applied to the whole rig after fitting |
 
 Camera kick applies frame-sampled changes to player look. The evaluated `roa_camera` rotation adds a visual layer. Each impulse has its own clock, and switching slots releases the old model while the camera finishes recovering. ADS sends a boolean when intent changes and observers read the synchronized item flag. Local poses never send clip names. Only fire uses an AzureLib action message.
@@ -31,11 +31,14 @@ Both views use game time plus partial ticks. During the lead time the client ble
 
 CtrlMotion maps the sequence duration onto the authored clip. If the clock moves backward, the current pose holds until time catches up. If a sequence ends before the next stack update, its last frame holds. Late observers skip expired phases. Missing clips release the layer.
 
+## Extended aim sockets
+
+The [authoring guide](../README.md#oriented-sockets-and-optics) describes the optional `roa:aim_socket` binding and the persisted optic slot. CtrlMotion handles pose and normal transforms. RoA chooses the binding from the current stack. Kettle keeps its positional fit by default. Rattler keeps its authored pose. The equipment menu and actual optic items belong to the gameplay roadmap.
+
 ## Next changes
 
-1. **Extend socket support to attachments.** Kettle has a positional `roa_aim` under the animated body. Rattler uses the authored fallback. Define forward and up axes plus an eye offset for future attachment rigs. Resolve an attachment override first, then the base socket, then the authored pose. Verify right and left views and compare framing at multiple aspect ratios. The current attachment schema needs an optic slot, persistence and UI.
-2. **Prototype hand fitting on a second rig.** Start with a named hand target and a wrist offset. Test AzureLib's IK facilities on a segmented test arm before changing the existing single-piece Minecraft arms. Fade target influence to zero during authored hand motion. Keep the original arm tracks available for comparison.
-3. **Expand preview controls.** Add a continuous aim/sprint blend preview and a socket overlay. Compare frames at weights 0, 0.5 and 1 with the in-game render. Keep settings scoped to the open project and avoid writing preview changes into the model.
+1. **Prototype hand fitting on a second rig.** Start with a named hand target and a wrist offset. Test AzureLib's IK facilities on a segmented test arm before changing the existing single-piece Minecraft arms. Fade target influence to zero during authored hand motion. Keep the original arm tracks available for comparison.
+2. **Expand preview controls.** Add a continuous aim/sprint blend preview and a socket overlay. Compare frames at weights 0, 0.5 and 1 with the in-game render. Keep settings scoped to the open project and avoid writing preview changes into the model.
 
 ## Checks to keep
 

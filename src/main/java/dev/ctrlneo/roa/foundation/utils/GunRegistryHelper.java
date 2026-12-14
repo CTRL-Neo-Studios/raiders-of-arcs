@@ -1,6 +1,8 @@
 package dev.ctrlneo.roa.foundation.utils;
 
+import dev.ctrlneo.ctrlmotion.api.SocketBinding;
 import dev.ctrlneo.roa.Roa;
+import dev.ctrlneo.roa.foundation.RoaDataComponents;
 import dev.ctrlneo.roa.foundation.RoaItemRenderers;
 import dev.ctrlneo.roa.foundation.animations.controller.GunAnimatorController;
 import dev.ctrlneo.roa.foundation.client.renderer.GunItemRenderer;
@@ -51,6 +53,7 @@ public class GunRegistryHelper {
         private boolean startsLoaded = true;
         private int durability = 1000;
         private Supplier<AzItemRenderer> renderer;
+        private SocketBinding aimSocket;
         private GunAnimatorController animatorController = new GunAnimatorController();
         private ReloadType reloadType = ReloadType.ONE_SHOT;
         private int sequenceRounds = 1;
@@ -166,6 +169,13 @@ public class GunRegistryHelper {
             return this;
         }
 
+        /** Opt in to an oriented first-person anchor. Older rigs keep their positional pivot. */
+        public GunBuilder aimSocket(SocketBinding binding) {
+            if (!binding.isValid()) throw new IllegalArgumentException("Invalid aim socket for " + name);
+            this.aimSocket = binding;
+            return this;
+        }
+
         /**
          * Sets a custom animator controller for this gun.
          * Use this to customize animation durations and add custom states.
@@ -236,16 +246,12 @@ public class GunRegistryHelper {
                     sequenceRounds
             );
 
-            DeferredItem<GunItem> item = Roa.ITEMS.register(name, () -> new GunItem(
-                    new Item.Properties()
-                            .durability(durability),
-                    statsComponent,
-                    magazineComponent,
-                    fireModesComponent,
-                    reloadComponent,
-                    levelConfig,
-                    animatorController
-            ));
+            DeferredItem<GunItem> item = Roa.ITEMS.register(name, () -> {
+                var properties = new Item.Properties().durability(durability);
+                if (aimSocket != null) properties.component(RoaDataComponents.AIM_SOCKET.get(), aimSocket);
+                return new GunItem(properties, statsComponent, magazineComponent, fireModesComponent,
+                        reloadComponent, levelConfig, animatorController);
+            });
 
             RoaItemRenderers.RENDERERS.add(new RoaItemRenderers.Entry(renderer, item));
 

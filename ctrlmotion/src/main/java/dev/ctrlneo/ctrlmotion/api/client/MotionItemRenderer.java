@@ -1,6 +1,7 @@
 package dev.ctrlneo.ctrlmotion.api.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import dev.ctrlneo.ctrlmotion.api.SocketBinding;
 import mod.azure.azurelib.common.animation.AzAnimator;
 import mod.azure.azurelib.common.model.AzBone;
 import mod.azure.azurelib.common.render.AzLayerRenderer;
@@ -9,6 +10,8 @@ import mod.azure.azurelib.common.render.item.AzItemRendererPipeline;
 import mod.azure.azurelib.common.util.client.RenderUtils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.item.ItemStack;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 import java.util.UUID;
 
@@ -40,6 +43,49 @@ public class MotionItemRenderer extends AzItemModelRenderer {
             poses.popPose();
         }
         poses.last().pose().translateLocal(-x * weight, -y * weight, 0);
+    }
+
+    /**
+     * Rotate the entire rig around the animated anchor while moving that anchor
+     * toward screen center at the authored pivot depth. The hand transform is
+     * already in the pose, including any reflection. Never reflect the rig again.
+     * Returns false without changing the pose if this frame cannot be resolved.
+     */
+    public static boolean fitSocket(PoseStack poses, AzBone socket, SocketBinding binding, float weight) {
+        if (socket == null || !binding.isValid() || !Float.isFinite(weight)) return false;
+        float t = Math.clamp(weight, 0f, 1f);
+        if (t == 0) return true;
+
+        Vector3f anchor, forward, up;
+        float depth;
+        poses.pushPose();
+        try {
+            applyParents(poses, socket.getParent());
+            RenderUtils.translateMatrixToBone(poses, socket);
+            RenderUtils.translateToPivotPoint(poses, socket);
+            RenderUtils.rotateMatrixAroundBone(poses, socket);
+            RenderUtils.scaleMatrixForBone(poses, socket);
+            var frame = poses.last().pose();
+            depth = frame.m32();
+            anchor = frame.transformPosition(binding.eyeOffset().toVector3f().mul(1f / 16));
+            forward = frame.transformDirection(binding.forward().toVector3f()).normalize();
+            up = frame.transformDirection(binding.up().toVector3f()).normalize();
+        } finally {
+            poses.popPose();
+        }
+        if (!anchor.isFinite() || !forward.isFinite() || !up.isFinite()
+                || Math.abs(forward.dot(up)) >= .999999f) return false;
+
+        var correction = new Quaternionf().lookAlong(forward, up);
+        if (t < 1) correction = new Quaternionf().slerp(correction, t);
+        var target = new Vector3f(anchor).lerp(new Vector3f(0, 0, depth), t);
+        // Pre-multiply in view space, keeping the normal matrix in step with the pose.
+        var shift = target.sub(anchor.rotate(correction));
+        if (!shift.isFinite()) return false;
+        var pose = poses.last();
+        pose.pose().rotateLocal(correction).translateLocal(shift.x, shift.y, shift.z);
+        pose.normal().rotateLocal(correction);
+        return true;
     }
 
     private static void applyParents(PoseStack poses, AzBone bone) {

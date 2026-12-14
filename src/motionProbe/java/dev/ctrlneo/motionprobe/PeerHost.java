@@ -87,6 +87,7 @@ final class PeerHost {
                 owner = player;
                 for (int i = 0; i < 2; i++) {
                     var stack = RoaItems.KETTLE.get().getDefaultInstance();
+                    if (i == 1) stack.set(RoaDataComponents.GUN_ATTACHMENTS.get(), ServerCheck.attachments());
                     AzItemIdentity.getOrCreate(stack);
                     owner.getInventory().setItem(i, stack);
                 }
