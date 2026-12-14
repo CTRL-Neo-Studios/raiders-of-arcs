@@ -12,12 +12,18 @@ The [bundled animation library plan](animation-library.md) defines how to give t
 | Sprint | Client | Reversible damped blend, 0.22 seconds by default |
 | Aim | Client | Shares damped progress with FOV and sensitivity |
 | Draw | Local selection | Plays once and yields to movement and aim |
-| Fire | Server acceptance | First-person detail tracks or full third-person clip |
+| Fire | Server acceptance | First-person detail tracks only |
 | Reload | Synchronized item state | Blend into the first frame and release the last visible pose. Repeated sequences stay at full weight. |
 | Aim socket | First-person renderer | Tries an optic, an oriented host socket and then the positional pivot. Yields to reload. |
 | Item kick | First-person renderer | Independent impulse applied to the whole rig after fitting |
 
 Camera kick applies frame-sampled changes to player look. The evaluated `roa_camera` rotation adds a visual layer. Each impulse has its own clock, and switching slots releases the old model while the camera finishes recovering. ADS sends a boolean when intent changes and observers read the synchronized item flag. Local poses never send clip names. Only fire uses an AzureLib action message.
+
+## View separation
+
+Only first-person hand passes evaluate item animations. In third person, the static item follows the player model. The player uses the crossbow hold at rest and while aiming. Sprint or reload selects the ordinary lowered arm pose. The same rules apply to the local player and remote players. World, inventory and preview passes never sample the first-person layers.
+
+Minecraft splits the camera rotation between the render system and the inverse rotation on the hand stack. Apply the view matrix before solving socket alignment and remove it afterward. This keeps alignment in screen space at any yaw or pitch. The vanilla look-lag rotations fade out with ADS.
 
 ## Multiplayer interruption coverage
 
@@ -25,11 +31,11 @@ Run `gradlew.bat checkMotionPeers --configuration-cache --parallel --max-workers
 
 ## Reload timing
 
-The server records the main sequence start in `reload_start_time`. The first sequence keeps the original four-tick lead time. Each subsequent sequence gets a fresh start and round count. Completion or cancellation sets the timestamp to the exit start and clears the active flag. An inactive zero timestamp means idle. On completion, the final round count identifies the clip for observers who first see the item during the fade. The saved and network field layout is unchanged. The server item tick owns inventory updates.
+The server records the main sequence start in `reload_start_time`. The first sequence keeps the original four-tick lead time. Each subsequent sequence gets a fresh start and round count. Completion or cancellation sets the timestamp to the exit start and clears the active flag. An inactive zero timestamp means idle. On completion, the final round count identifies the clip when entering first person during the fade. The saved and network field layout is unchanged. The server item tick owns inventory updates.
 
-Both views use game time plus partial ticks. During the lead time the client blends toward the first frame of the main clip. At completion it fades from the last frame. An interrupted reload fades from the last sampled frame and weight, even partway through the entrance. The client setting `actionBlendSeconds` controls both fades (default 0.10 s, range 0 to 0.20 s). Zero gives an immediate cut. This setting never changes server timing.
+First-person playback uses game time plus partial ticks. During the lead time the client blends toward the first frame of the main clip. At completion it fades from the last frame. An interrupted reload fades from the last sampled frame and weight, even partway through the entrance. The client setting `actionBlendSeconds` controls both fades (default 0.10 s, range 0 to 0.20 s). Zero gives an immediate cut. This setting never changes server timing.
 
-CtrlMotion maps the sequence duration onto the authored clip. If the clock moves backward, the current pose holds until time catches up. If a sequence ends before the next stack update, its last frame holds. Late observers skip expired phases. Missing clips release the layer.
+CtrlMotion maps the sequence duration onto the authored clip. If the clock moves backward, the current pose holds until time catches up. If a sequence ends before the next stack update, its last frame holds. Returning to first person skips expired phases. Missing clips release the layer.
 
 ## Extended aim sockets
 

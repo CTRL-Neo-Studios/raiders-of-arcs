@@ -29,17 +29,15 @@ final class GunAnimationLayers<T> {
         aim = new AnimationLayer<>(animator, controllers, "aim");
         draw = new AnimationLayer<>(animator, controllers, "draw");
         fire = new AnimationLayer<>(animator, controllers, "fire_controller");
+        fire.mask(DETAILS);
         action = new AnimationLayer<>(animator, controllers, "reload");
     }
 
-    void pose(T stack, float sprintWeight, float aimWeight, boolean firstPerson, double fadeTicks) {
+    void pose(T stack, float sprintWeight, float aimWeight, double fadeTicks) {
         idle.loop(stack, "weapon.idle", 1);
         sprint.loop(stack, "weapon.sprinting", sprintWeight);
         aim.loop(stack, "weapon.aim", aimWeight);
         draw.weight((1 - aimWeight) * (1 - sprintWeight) * draw.fadeOut(fadeTicks));
-        // Keep the authored detail tracks but let the procedural transform move
-        // the first-person model. Third-person playback keeps the full clip.
-        fire.mask(firstPerson ? DETAILS : AzBoneMask.ALL);
     }
 
     float reloadWeight() {

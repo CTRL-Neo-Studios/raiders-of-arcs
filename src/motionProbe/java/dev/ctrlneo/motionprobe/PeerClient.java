@@ -5,9 +5,9 @@ import dev.ctrlneo.roa.RoaConfig;
 import dev.ctrlneo.roa.foundation.RoaDataComponents;
 import dev.ctrlneo.roa.foundation.RoaItems;
 import dev.ctrlneo.roa.foundation.RoaKeybinds;
+import dev.ctrlneo.roa.foundation.animations.animators.GunAzItemAnimator;
 import dev.ctrlneo.roa.foundation.client.AdsStateManager;
 import dev.ctrlneo.roa.foundation.client.GunAnimationStateManager;
-import dev.ctrlneo.roa.foundation.animations.animators.GunAzItemAnimator;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
 import mod.azure.azurelib.common.animation.cache.AzIdentifiableItemStackAnimatorCache;
@@ -15,13 +15,20 @@ import mod.azure.azurelib.common.animation.cache.AzItemIdentity;
 import mod.azure.azurelib.common.animation.impl.AzItemAnimatorView;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.client.event.RenderPlayerEvent;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Path;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.UUID;
@@ -31,9 +38,11 @@ final class PeerClient {
     private static final boolean OWNER = PeerRun.ROLE.equals("Owner");
     private static boolean connecting, finished, ready;
     private static final Set<UUID> copies = new LinkedHashSet<>();
-    private static final Set<Long> actions = new LinkedHashSet<>();
+    private static final LinkedHashSet<Long> actions = new LinkedHashSet<>();
     private static final Set<Long> played = new LinkedHashSet<>();
-    private static boolean rejoining, sawSprint, sawAim, recovered, cameraChecked;
+    private static boolean sawSprint, sawAim, recovered, cameraChecked;
+    private static boolean rejoining, sawHold, sawLowered, sawSprintArms, sawRestored;
+    private static String poseError;
     private static boolean aimDuringBlend, sawEntrance, sawExit;
     private static boolean checkingCamera, sawOptic, sawBare;
     private static int frame, round;
@@ -44,6 +53,26 @@ final class PeerClient {
 
     static boolean sprinting() {
         return OWNER && frame >= 26 && frame <= 31;
+    }
+
+    static void checkArms(RenderPlayerEvent.Post event) {
+        var player = event.getEntity();
+        if (OWNER || !player.getGameProfile().getName().equals("Owner")) return;
+        var stack = player.getMainHandItem();
+        if (!stack.is(RoaItems.KETTLE.get())) return;
+        var state = stack.get(RoaDataComponents.GUN_STATE.get());
+        var model = event.getRenderer().getModel();
+        var main = player.getMainArm() == HumanoidArm.RIGHT ? model.rightArmPose : model.leftArmPose;
+        boolean reload = state != null && state.isReloading();
+        boolean down = player.isSprinting() || reload;
+        if (main != (down ? HumanoidModel.ArmPose.EMPTY : HumanoidModel.ArmPose.CROSSBOW_HOLD))
+            poseError = "Unexpected arm pose " + main + " sprint=" + player.isSprinting() + " reload=" + reload;
+        if (player.isSprinting()) sawSprintArms = true;
+        if (reload) sawLowered = true;
+        if (!down) {
+            sawHold = true;
+            if (sawLowered) sawRestored = true;
+        }
     }
 
     static void camera(float pitch, float yaw, float roll) {
@@ -65,6 +94,7 @@ final class PeerClient {
 
     private static void update(Minecraft mc) {
         if (finished) return;
+        require(poseError == null, poseError);
         if (!PeerRun.read("failed").isEmpty()) {
             finished = true;
             mc.stop();
@@ -142,8 +172,13 @@ final class PeerClient {
             require(sawBare && sawOptic, "Missing bare or equipped stack");
             require(copies.size() == 2, "Expected two item identities: " + copies);
             require(actions.size() == 2 * (round + 1), "Missing action: " + actions);
-            require(played.equals(actions), "Missing main playback: " + played + " vs " + actions);
-            if (round == 0) require(sawEntrance && sawExit, "Missing normal entrance or exit playback");
+            if (OWNER) {
+                require(played.equals(actions), "Missing first-person playback: " + played + " vs " + actions);
+                if (round == 0) require(sawEntrance && sawExit, "Missing entrance or exit playback");
+            } else {
+                require(sawHold && sawLowered && sawRestored, "Missing third-person hold, lower or recovery");
+                if (round == 1) require(sawSprintArms, "Missing lowered sprint pose");
+            }
             String summary = copies + " " + actions;
             PeerRun.signal(PeerRun.ROLE + (round == 0 ? "Complete" : "Final"), summary);
         }
@@ -171,7 +206,34 @@ final class PeerClient {
         PeerRun.signal("delay", "150");
     }
 
+    private static int captured;
+
+    static void captureFrame() {
+        if (finished || frame == captured || round != 0) return;
+        String name = OWNER ? switch (frame) {
+            case 36 -> "aim-front";
+            case 39 -> "aim-right";
+            case 41 -> "aim-left";
+            default -> null;
+        } : switch (frame) {
+            case 17 -> "hold";
+            case 116 -> "lowered";
+            default -> null;
+        };
+        if (name == null) return;
+        captured = frame;
+        try (var image = Screenshot.takeScreenshot(Minecraft.getInstance().getMainRenderTarget())) {
+            image.writeToFile(Path.of(System.getProperty("motionprobe.dir"), name + ".png"));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
     private static void drive(Minecraft mc) {
+        if (round == 0 && (frame == 37 || frame == 40 || frame == 42)) {
+            mc.player.setYRot(frame == 37 ? 105 : frame == 40 ? -86 : 0);
+            mc.player.setXRot(frame == 37 ? 32 : frame == 40 ? -33 : 0);
+        }
         switch (frame) {
             case 1 -> RoaConfig.CLIENT.toggleAds.set(true);
             case 20, 21, 23, 25, 31, 42, 59 -> KeyMapping.click(RoaKeybinds.AIM_DOWN_SIGHTS.getKey());
@@ -211,24 +273,32 @@ final class PeerClient {
             require(!aiming, "Aim accepted during reload");
             long start = state.reloadStartTime();
             actions.add(start);
-            if ("weapon.reload".equals(action) && controller.sampleTick() > 0) {
+            if (OWNER && "weapon.reload".equals(action) && controller.sampleTick() > 0) {
                 double tick = controller.sampleTick();
                 if (previousStart == start) require(tick + 1 >= previousTick, "Duplicate start " + start);
                 previousStart = start;
                 previousTick = tick;
                 if (played.add(start)) {
                     LogUtils.getLogger().info("Motion {} first sample {} for {} at {}", PeerRun.ROLE, tick, id, start);
-                    if (rejoining) require(tick >= 10, "Rejoined action restarted from frame zero");
+
                 }
             }
         }
-        // Check two ticks past the procedural fade so the renderer has sampled the new state.
-        if (played.size() == 2 * (round + 1) && state != null && !state.isReloading()
-                && state.reloadStartTime() > previousStart
-                && gameTime - state.reloadStartTime() >= RoaConfig.CLIENT.actionBlendSeconds.get() * 20 + 2
-                && animator instanceof GunAzItemAnimator gun) {
-            require(!aiming && gun.reloadWeight() == 0 && "stopped".equals(action), "Held action " + action);
-            require(AdsStateManager.weight(1) == 0, "Stale aim");
+        if (!OWNER && animator != null) {
+            for (var layer : animator.getAnimationControllerContainer().getAll()) {
+                require(layer.stateMachine().isStopped(), "Active third-person animation " + layer.currentAnimation());
+            }
+        }
+        // Observation is driven by synchronized state, even when no animator has run.
+        if (actions.size() == 2 * (round + 1) && state != null && !state.isReloading()
+                && state.reloadStartTime() > actions.getLast()
+                && gameTime - state.reloadStartTime() >= RoaConfig.CLIENT.actionBlendSeconds.get() * 20 + 2) {
+            require(!aiming, "Stale aim");
+            if (OWNER) {
+                require(animator instanceof GunAzItemAnimator gun && gun.reloadWeight() == 0
+                        && "stopped".equals(action), "Held action " + action);
+                require(AdsStateManager.weight(1) == 0, "Stale aim blend");
+            }
             recovered = true;
         }
         String sample = id + " aim=" + aiming

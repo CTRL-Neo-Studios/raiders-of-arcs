@@ -122,7 +122,7 @@ public final class AnimationPlaybackCheck extends AzAnimator<String, String> {
             tick = i * .25;
             float sprint = i >= 32 && i < 80 ? 1 : 0;
             float aim = i >= 70 && i < 100 ? (i - 70) / 30f : i >= 100 && i < 115 ? 1 : 0;
-            layers.pose("item", sprint, aim, true, 2);
+            layers.pose("item", sprint, aim, 2);
             if (!dispatched) {
                 var state = i < 116 ? GunStateComponent.DEFAULT : i < 612 ? active : active.completeReload(153);
                 layers.reload("item", profile, state, config, tick, 2);
@@ -162,7 +162,7 @@ public final class AnimationPlaybackCheck extends AzAnimator<String, String> {
         if (!dispatched && kettle) {
             var fast = new GunReloadComponent(ReloadType.ONE_SHOT, 3, 1);
             var joined = active.withReloading(true, 130, 0);
-            layers.pose("item", 0, 0, false, 2);
+            layers.pose("item", 0, 0, 2);
             // Deliberately decouple AzureLib wall time from the synchronized clock.
             for (double age : new double[]{30, 31, 29, 48.25}) {
                 tick += 3;
@@ -211,7 +211,7 @@ public final class AnimationPlaybackCheck extends AzAnimator<String, String> {
         var active = GunStateComponent.DEFAULT.withReloading(true, 10, 0);
         for (int i = 0; i <= 180; i++) {
             tick = i * .25;
-            layers.pose("item", i < 10 || i >= 75 ? 1 : 0, i < 10 || i >= 75 ? 0 : i < 20 ? .5f : 1, true, 1.5);
+            layers.pose("item", i < 10 || i >= 75 ? 1 : 0, i < 10 || i >= 75 ? 0 : i < 20 ? .5f : 1, 1.5);
             if (i == 21) {
                 controllers.getOrNull("fire_controller").run(AzDispatchSide.SERVER,
                         AzSequence.create().play("weapon.fire").toAnimationSequence());

@@ -1,6 +1,5 @@
 package dev.ctrlneo.roa.foundation.animations.animators;
 
-import dev.ctrlneo.ctrlmotion.api.PoseBlend;
 import dev.ctrlneo.ctrlmotion.api.RigDefinition;
 import dev.ctrlneo.roa.RoaConfig;
 import dev.ctrlneo.roa.foundation.RoaDataComponents;
@@ -41,10 +40,6 @@ public class GunAzItemAnimator extends AzItemAnimator {
     }
 
     private GunAnimationLayers<ItemStack> layers;
-    private final PoseBlend observerAim = new PoseBlend();
-    private final PoseBlend observerSprint = new PoseBlend();
-    private double lastTime;
-
     public float reloadWeight() {
         return layers == null ? 0 : layers.reloadWeight();
     }
@@ -57,36 +52,18 @@ public class GunAzItemAnimator extends AzItemAnimator {
     @Override
     protected void preAnimationSetup(ItemStack stack, double time, float partialTick) {
         super.preAnimationSetup(stack, time, partialTick);
-        var query = AzMolangQueryContext.INSTANCE;
-        var view = query.itemDisplayContext();
+        var view = AzMolangQueryContext.INSTANCE.itemDisplayContext();
         var player = Minecraft.getInstance().player;
-        var holder = query.itemHolder();
-        boolean first = view != null && view.firstPerson();
-        boolean main = player != null && player.getMainHandItem().is(stack.getItem())
-                && (first ? (view == ItemDisplayContext.FIRST_PERSON_RIGHT_HAND)
-                    == (player.getMainArm() == HumanoidArm.RIGHT) : holder == player);
-        double elapsed = Math.max(0, time - lastTime);
-        lastTime = time;
-        float sprintWeight, aimWeight;
-        if (main) {
-            sprintWeight = GunAnimationStateManager.sprintWeight(partialTick);
-            aimWeight = AdsStateManager.weight(partialTick);
-        } else {
-            boolean aiming = holder != null && stack.has(RoaDataComponents.AIMING.get());
-            observerSprint.advance(elapsed, holder != null && holder.isSprinting() && holder.onGround() && !aiming,
-                    RoaConfig.CLIENT.sprintBlendSeconds.get());
-            observerAim.advance(elapsed, aiming, .2 * RoaConfig.CLIENT.aimBlendScale.get());
-            sprintWeight = observerSprint.sample(0);
-            aimWeight = observerAim.sample(0);
-        }
-
+        if (view == null || !view.firstPerson() || player == null) return;
+        boolean main = player.getMainHandItem().is(stack.getItem())
+                && (view == ItemDisplayContext.FIRST_PERSON_RIGHT_HAND) == (player.getMainArm() == HumanoidArm.RIGHT);
+        float sprintWeight = main ? GunAnimationStateManager.sprintWeight(partialTick) : 0;
+        float aimWeight = main ? AdsStateManager.weight(partialTick) : 0;
         double fadeTicks = RoaConfig.CLIENT.actionBlendSeconds.get() * 20;
-        layers.pose(stack, sprintWeight, aimWeight, first, fadeTicks);
-        boolean held = first || view == ItemDisplayContext.THIRD_PERSON_LEFT_HAND
-                || view == ItemDisplayContext.THIRD_PERSON_RIGHT_HAND;
+        layers.pose(stack, sprintWeight, aimWeight, fadeTicks);
         var state = stack.get(RoaDataComponents.GUN_STATE.get());
         var config = stack.get(RoaDataComponents.GUN_RELOAD.get());
-        if (held && player != null && state != null && config != null && stack.getItem() instanceof GunItem gun) {
+        if (state != null && config != null && stack.getItem() instanceof GunItem gun) {
             layers.reload(stack, gun.animatorController, state, config,
                     player.level().getGameTime() + (double) partialTick, fadeTicks);
         } else {

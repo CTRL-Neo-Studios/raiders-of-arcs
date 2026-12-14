@@ -1,5 +1,6 @@
 package dev.ctrlneo.roa.foundation.mixin;
 
+import dev.ctrlneo.roa.foundation.RoaDataComponents;
 import dev.ctrlneo.roa.foundation.items.GunItem;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.player.AbstractClientPlayer;
@@ -12,12 +13,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(PlayerRenderer.class)
 public class WeaponTPRenderingMixin {
-    @Inject(method = "getArmPose", at = @At(value = "TAIL"), cancellable = true)
+    @Inject(method = "getArmPose", at = @At("HEAD"), cancellable = true)
     private static void tryItemPose(
             AbstractClientPlayer player, InteractionHand hand, CallbackInfoReturnable<HumanoidModel.ArmPose> cir
     ) {
-        var itemstack = player.getItemInHand(hand);
-        if (itemstack.getItem() instanceof GunItem)
-            cir.setReturnValue(HumanoidModel.ArmPose.CROSSBOW_HOLD);
+        var stack = player.getItemInHand(hand);
+        if (!(stack.getItem() instanceof GunItem)) return;
+        var state = stack.get(RoaDataComponents.GUN_STATE.get());
+        boolean lowered = player.isSprinting() || (state != null && state.isReloading());
+        cir.setReturnValue(lowered ? HumanoidModel.ArmPose.EMPTY : HumanoidModel.ArmPose.CROSSBOW_HOLD);
     }
 }

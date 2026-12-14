@@ -39,7 +39,7 @@ Run `gradlew.bat build` for the normal headless checks. Before distributing a bu
 
 Run `gradlew.bat checkMotionPeers --configuration-cache --parallel --max-workers=5` separately to test multiplayer interruptions. This needs a graphical desktop and enough memory for two Minecraft clients and a local GameTest server. The [playtest notes](sidenotes/animation-playtests.md) describe the sequence and logs.
 
-The client blends `weapon.idle`, `weapon.sprinting` and `weapon.aim`. Sprint and aim keep their current pose and velocity when you reverse input. Draw plays locally. The server triggers the fire clip and owns reload timing and inventory changes. Clients sample reloads from the synchronized item state, including when an observer joins mid-action. Author one `weapon.reload` clip for a one-shot reload or a `weapon.reload.<count>round` clip for each sequential variant. CtrlMotion blends the first and last poses with the underlying layers. Aim, sprint and reload need no separate transition clips.
+The client blends `weapon.idle`, `weapon.sprinting` and `weapon.aim`. Sprint and aim keep their current pose and velocity when you reverse input. Draw plays locally. The server triggers the fire clip and owns reload timing and inventory changes. The first-person renderer samples reloads from synchronized item state, including when returning from third person mid-action. Author one `weapon.reload` clip for a one-shot reload or a `weapon.reload.<count>round` clip for each sequential variant. CtrlMotion blends the first and last poses with the underlying layers. Aim, sprint and reload need no separate transition clips.
 
 ### Tuning the motion
 
@@ -84,7 +84,7 @@ For a development test, use a vanilla stack as a stand-in for a future optic in 
 /give @s roa:kettle[roa:gun_attachments={muzzle:{},underbarrel:{},magazine:{},stock:{},optic:{id:"minecraft:spyglass",count:1,components:{"roa:aim_socket":{bone:"roa_aim",eye_offset:[0.0d,1.0d,0.0d]}}}}]
 ```
 
-Existing saves load with an empty optic slot. Use matching RoA builds on client and server because the attachment stream includes a fifth stack. The first-person firing layer reads only `trigger` and `blowback_slider` tracks. Keep the full firing clips for third person.
+Existing saves load with an empty optic slot. Use matching RoA builds on client and server because the attachment stream includes a fifth stack. Only first-person hand views play animation clips. The firing layer reads only `trigger` and `blowback_slider` tracks. Third-person players hold a static model with the vanilla crossbow pose. Sprinting or reloading releases both arms to their normal movement. Inventory and ground views also use the static model.
 
 After exporting from Blockbench, run `gradlew.bat processResources` and use **F3+T** in the development client. Gradle sorts numeric keyframes in the packaged copy so whole-second keys cannot jump ahead of fractional ones. Run `gradlew.bat checkAnimationPlayback` for a headless AzureLib check. Restart the client after Java changes.
 

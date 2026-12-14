@@ -15,6 +15,7 @@ public class GunItemRenderer extends AzItemRenderer {
         super(AzItemRendererConfig.builder(rig.geometry(), rig.texture())
                 .setAnimatorProvider(() -> new GunAzItemAnimator(rig))
                 .useSeparateFirstPersonAnimator()
+                .setShouldAnimateInContext(view -> view != null && view.firstPerson())
                 .setModelRenderer((pipeline, layers) -> new GunModelRenderer((AzItemRendererPipeline) pipeline, layers, rig))
                 .useNewOffset(true)
                 .build());

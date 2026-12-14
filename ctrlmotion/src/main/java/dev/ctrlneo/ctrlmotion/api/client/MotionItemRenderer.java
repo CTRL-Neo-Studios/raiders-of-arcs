@@ -3,6 +3,7 @@ package dev.ctrlneo.ctrlmotion.api.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.ctrlneo.ctrlmotion.api.SocketBinding;
 import mod.azure.azurelib.common.animation.AzAnimator;
+import mod.azure.azurelib.common.model.AzBakedModel;
 import mod.azure.azurelib.common.model.AzBone;
 import mod.azure.azurelib.common.render.AzLayerRenderer;
 import mod.azure.azurelib.common.render.item.AzItemModelRenderer;
@@ -31,10 +32,14 @@ public class MotionItemRenderer extends AzItemModelRenderer {
     /** Evaluate the empty group's animated pivot in the current hand view.
      * Center X and Y only. The authored pose controls depth and roll. */
     public static void centerSocket(PoseStack poses, AzBone socket, float weight) {
+        centerSocket(poses, null, socket, weight);
+    }
+
+    public static void centerSocket(PoseStack poses, AzBakedModel model, AzBone socket, float weight) {
         poses.pushPose();
         float x, y;
         try {
-            applyParents(poses, socket.getParent());
+            applyParents(poses, model, socket.getParent());
             RenderUtils.translateMatrixToBone(poses, socket);
             RenderUtils.translateToPivotPoint(poses, socket);
             x = poses.last().pose().m30();
@@ -52,6 +57,10 @@ public class MotionItemRenderer extends AzItemModelRenderer {
      * Returns false without changing the pose if this frame cannot be resolved.
      */
     public static boolean fitSocket(PoseStack poses, AzBone socket, SocketBinding binding, float weight) {
+        return fitSocket(poses, null, socket, binding, weight);
+    }
+
+    public static boolean fitSocket(PoseStack poses, AzBakedModel model, AzBone socket, SocketBinding binding, float weight) {
         if (socket == null || !binding.isValid() || !Float.isFinite(weight)) return false;
         float t = Math.clamp(weight, 0f, 1f);
         if (t == 0) return true;
@@ -60,7 +69,7 @@ public class MotionItemRenderer extends AzItemModelRenderer {
         float depth;
         poses.pushPose();
         try {
-            applyParents(poses, socket.getParent());
+            applyParents(poses, model, socket.getParent());
             RenderUtils.translateMatrixToBone(poses, socket);
             RenderUtils.translateToPivotPoint(poses, socket);
             RenderUtils.rotateMatrixAroundBone(poses, socket);
@@ -88,9 +97,11 @@ public class MotionItemRenderer extends AzItemModelRenderer {
         return true;
     }
 
-    private static void applyParents(PoseStack poses, AzBone bone) {
+    private static void applyParents(PoseStack poses, AzBakedModel model, AzBone bone) {
         if (bone == null) return;
-        applyParents(poses, bone.getParent());
-        RenderUtils.prepMatrixForBone(poses, bone);
+        // AzureLib deep copies share metadata. Parent links can point back to
+        // the template, so read the actual transforms from this render's copy.
+        applyParents(poses, model, bone.getParent());
+        RenderUtils.prepMatrixForBone(poses, model == null ? bone : model.getBoneOrNull(bone.getName()));
     }
 }

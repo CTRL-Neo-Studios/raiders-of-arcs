@@ -2,6 +2,7 @@ package dev.ctrlneo.ctrlmotion.api.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.ctrlneo.ctrlmotion.api.SocketBinding;
+import mod.azure.azurelib.common.model.AzBakedModel;
 import mod.azure.azurelib.common.model.AzBone;
 import mod.azure.azurelib.common.model.AzBoneMetadata;
 import mod.azure.azurelib.common.util.client.RenderUtils;
@@ -10,6 +11,8 @@ import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
+
+import java.util.List;
 
 public final class SocketCheck {
     public static void run() {
@@ -52,6 +55,28 @@ public final class SocketCheck {
             body.updateRotation(.1f, -.1f, .4f);
             checkFit(view, body, socket, binding);
         }
+
+        // In AzureLib 3.2.11 the copy retains the template's parent metadata.
+        // Move only the live parent and compare against the actual render path.
+        body.getChildBones().add(socket);
+        var live = new AzBakedModel(List.of(body)).deepCopy();
+        var liveBody = live.getBoneOrNull("body");
+        var liveSocket = live.getBoneOrNull("roa_aim");
+        liveBody.updateRotation(.5f, -.3f, -.8f);
+        liveBody.updatePosition(-2, 4, 1);
+        poses.pushPose();
+        MotionItemRenderer.centerSocket(poses, live, liveSocket, 1);
+        var centered = frame(poses, liveBody, liveSocket);
+        if (Math.hypot(centered.m30(), centered.m31()) > 1e-5) throw new AssertionError("Stale pivot parent");
+        poses.popPose();
+        poses.pushPose();
+        if (!MotionItemRenderer.fitSocket(poses, live, liveSocket, binding, 1))
+            throw new AssertionError("Rejected copied socket");
+        var fitted = frame(poses, liveBody, liveSocket);
+        var eye = fitted.transformPosition(binding.eyeOffset().toVector3f().mul(1f / 16));
+        if (Math.hypot(eye.x, eye.y) > 1e-5 || fitted.transformDirection(binding.forward().toVector3f())
+                .distance(0, 0, -1) > 1e-5) throw new AssertionError("Stale oriented parent");
+        poses.popPose();
 
         var before = new Matrix4f(poses.last().pose());
         var invalid = new SocketBinding("roa_aim", SocketBinding.UP, SocketBinding.UP, Vec3.ZERO);

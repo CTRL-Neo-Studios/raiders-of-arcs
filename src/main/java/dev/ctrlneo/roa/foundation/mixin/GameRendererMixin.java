@@ -34,7 +34,7 @@ public class GameRendererMixin {
      */
     @ModifyReturnValue(method = "getFov", at = @At("RETURN"))
     private double modifyFovForADS(double originalFov, Camera camera, float partialTicks, boolean useFovSetting) {
-        if (!(camera.getEntity() instanceof Player player)) {
+        if (!minecraft.options.getCameraType().isFirstPerson() || !(camera.getEntity() instanceof Player player)) {
             return originalFov;
         }
 

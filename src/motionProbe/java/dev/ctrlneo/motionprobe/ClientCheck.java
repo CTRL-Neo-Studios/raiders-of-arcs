@@ -10,6 +10,7 @@ import mod.azure.azurelib.common.animation.cache.AzBakedAnimationCache;
 import mod.azure.azurelib.common.model.AzBakedModel;
 import mod.azure.azurelib.common.model.cache.AzBakedModelCache;
 import mod.azure.azurelib.common.render.item.AzItemRendererRegistry;
+import mod.azure.azurelib.common.util.client.RenderUtils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -20,8 +21,11 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
+import net.neoforged.neoforge.client.event.RenderPlayerEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 
 import java.util.Objects;
@@ -54,6 +58,16 @@ public final class ClientCheck {
     }
 
     @SubscribeEvent
+    public static void captureFrame(RenderFrameEvent.Post event) {
+        if (PeerRun.enabled()) PeerClient.captureFrame();
+    }
+
+    @SubscribeEvent
+    public static void playerRendered(RenderPlayerEvent.Post event) {
+        if (PeerRun.enabled()) PeerClient.checkArms(event);
+    }
+
+    @SubscribeEvent
     public static void tick(ClientTickEvent.Post event) {
         if (finished || !"client".equals(MotionProbe.MODE)) return;
         var mc = Minecraft.getInstance();
@@ -77,7 +91,11 @@ public final class ClientCheck {
 
     private static void verify(String name, boolean sockets) {
         var item = BuiltInRegistries.ITEM.getOptional(id(name)).orElseThrow();
-        Objects.requireNonNull(AzItemRendererRegistry.getOrNull(item), name + " renderer");
+        var renderer = Objects.requireNonNull(AzItemRendererRegistry.getOrNull(item), name + " renderer");
+        for (var display : ItemDisplayContext.values()) {
+            if (renderer.config().shouldAnimateInContext(display) != display.firstPerson())
+                throw new AssertionError("Unexpected animation context " + display);
+        }
         var model = Objects.requireNonNull(AzBakedModelCache.getInstance()
                 .getNullable(id("geo/item/weapons/" + name + ".geo.json")), name + " model");
         Objects.requireNonNull(model.getBoneOrNull("transform"), name + " root");
@@ -99,12 +117,19 @@ public final class ClientCheck {
 
     private static void checkSockets(String name, AzBakedModel model, ItemStack stack, boolean left, boolean hasPivot) {
         var rig = GunAzItemAnimator.defaultRig(name);
+        model = model.deepCopy();
+        if (hasPivot) {
+            var animated = model.getBoneOrNull("weaponbody");
+            animated.updateRotation(.04f, .1f, .75f);
+            animated.updatePosition(3, 2.45f, 0);
+        }
         var poses = new PoseStack();
         poses.translate(left ? -.56 : .56, -.52, -.72);
         var view = left ? ItemDisplayContext.FIRST_PERSON_LEFT_HAND : ItemDisplayContext.FIRST_PERSON_RIGHT_HAND;
         Minecraft.getInstance().getItemRenderer().getModel(stack, null, null, 0)
                 .getTransforms().getTransform(view).apply(left, poses);
         var original = new Matrix4f(poses.last().pose());
+        checkTurns(name, model, stack, original);
         poses.pushPose();
         boolean fitted = AimSockets.fit(poses, model, rig, stack, 1);
         var base = new Matrix4f(poses.last().pose());
@@ -112,6 +137,7 @@ public final class ClientCheck {
         if (fitted != hasPivot || (!hasPivot && !original.equals(base))) throw new AssertionError(name + " fallback");
         var parts = ServerCheck.attachments();
         stack.set(RoaDataComponents.GUN_ATTACHMENTS.get(), parts);
+        checkTurns(name, model, stack, original);
         if (!hasPivot) {
             if (AimSockets.fit(poses, model, rig, stack, 1) || !original.equals(poses.last().pose()))
                 throw new AssertionError("Unresolved optic moved the authored pose");
@@ -120,8 +146,12 @@ public final class ClientCheck {
 
         var pivot = model.getBoneOrNull("roa_aim");
         poses.pushPose();
-        MotionItemRenderer.centerSocket(poses, pivot, 1);
-        if (!base.equals(poses.last().pose())) throw new AssertionError("Changed original Kettle framing");
+        poses.last().pose().set(base);
+        RenderUtils.prepMatrixForBone(poses, model.getBoneOrNull(rig.root()));
+        RenderUtils.prepMatrixForBone(poses, model.getBoneOrNull("weaponbody"));
+        RenderUtils.translateToPivotPoint(poses, pivot);
+        if (Math.hypot(poses.last().pose().m30(), poses.last().pose().m31()) > 1e-5)
+            throw new AssertionError("Animated pivot missed screen center");
         poses.popPose();
         stack.set(RoaDataComponents.AIM_SOCKET.get(), new SocketBinding("roa_aim"));
         poses.pushPose();
@@ -129,7 +159,7 @@ public final class ClientCheck {
         var equipped = new Matrix4f(poses.last().pose());
         poses.popPose();
         poses.pushPose();
-        if (!MotionItemRenderer.fitSocket(poses, pivot, ServerCheck.OPTIC, 1)
+        if (!MotionItemRenderer.fitSocket(poses, model, pivot, ServerCheck.OPTIC, 1)
                 || !equipped.equals(poses.last().pose(), 1e-5f)) throw new AssertionError("Override lost priority");
         poses.popPose();
 
@@ -138,9 +168,34 @@ public final class ClientCheck {
         AimSockets.fit(poses, model, rig, stack, 1);
         var fallback = new Matrix4f(poses.last().pose());
         poses.popPose();
-        MotionItemRenderer.fitSocket(poses, pivot, new SocketBinding("roa_aim"), 1);
+        MotionItemRenderer.fitSocket(poses, model, pivot, new SocketBinding("roa_aim"), 1);
         if (!fallback.equals(poses.last().pose(), 1e-5f) || fallback.equals(equipped, 1e-5f))
             throw new AssertionError("Missing attachment did not restore the base socket");
+    }
+
+    // Reproduce GameRenderer's split camera rotation. A fixed authored frame must
+    // have the same final transform at every yaw/pitch, including a partial blend.
+    private static void checkTurns(String name, AzBakedModel model, ItemStack stack, Matrix4f hand) {
+        var rig = GunAzItemAnimator.defaultRig(name);
+        for (float weight : new float[]{0, .5f, 1}) {
+            var expected = new PoseStack();
+            expected.mulPose(hand);
+            AimSockets.fit(expected, model, rig, stack, weight);
+            for (float yaw : new float[]{-3.14f, -1.57f, .6f, 1.57f, 3.14f}) {
+                for (float pitch : new float[]{-1.55f, 0, .55f, 1.55f}) {
+                    var camera = new Matrix4f().rotationXYZ(pitch, yaw, .07f);
+                    var poses = new PoseStack();
+                    poses.mulPose(new Matrix4f(camera).invert());
+                    poses.mulPose(hand);
+                    AimSockets.fitInView(poses, camera, model, rig, stack, weight);
+                    var result = new Matrix4f(camera).mul(poses.last().pose());
+                    var normals = new Matrix3f(camera).mul(poses.last().normal());
+                    if (!result.equals(expected.last().pose(), 1e-5f)
+                            || !normals.equals(expected.last().normal(), 1e-5f))
+                        throw new AssertionError(name + " moved with camera at " + yaw + ", " + pitch);
+                }
+            }
+        }
     }
 
     private static ResourceLocation id(String path) {
