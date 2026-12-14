@@ -1,8 +1,9 @@
 package dev.ctrlneo.roa.foundation.animations.animators;
 
+import dev.ctrlneo.ctrlmotion.api.PoseBlend;
+import dev.ctrlneo.ctrlmotion.api.RigDefinition;
 import dev.ctrlneo.roa.RoaConfig;
 import dev.ctrlneo.roa.foundation.RoaDataComponents;
-import dev.ctrlneo.ctrlmotion.api.PoseBlend;
 import dev.ctrlneo.roa.foundation.client.AdsStateManager;
 import dev.ctrlneo.roa.foundation.client.GunAnimationStateManager;
 import dev.ctrlneo.roa.foundation.client.ItemCameraMotion;
@@ -17,12 +18,25 @@ import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.Map;
+
 public class GunAzItemAnimator extends AzItemAnimator {
-    private final ResourceLocation ANIMATIONS;
+    private final RigDefinition rig;
+
+    public static RigDefinition defaultRig(String name) {
+        return new RigDefinition(Reference.of(name),
+                Reference.of("geo/item/weapons/%s.geo.json", name),
+                Reference.of("textures/item/weapons/%s.png", name),
+                Reference.of("animations/item/weapons/%s.animation.json", name),
+                "transform", Map.of("aim", "roa_aim", "camera", "roa_camera"));
+    }
 
     public GunAzItemAnimator(String name) {
-        super();
-        ANIMATIONS = Reference.of("animations/item/weapons/%s.animation.json", name);
+        this(defaultRig(name));
+    }
+
+    public GunAzItemAnimator(RigDefinition rig) {
+        this.rig = rig;
     }
 
     private GunAnimationLayers<ItemStack> layers;
@@ -77,14 +91,15 @@ public class GunAzItemAnimator extends AzItemAnimator {
         var display = AzMolangQueryContext.INSTANCE.itemDisplayContext();
         if (display != null && display.firstPerson()) {
             var model = context().boneCache().getBakedModel();
-            if (model != null) {
-                model.getBone("roa_camera").ifPresent(bone -> ItemCameraMotion.capture(stack, display, bone));
+            String camera = rig.sockets().get("camera");
+            if (model != null && camera != null) {
+                model.getBone(camera).ifPresent(bone -> ItemCameraMotion.capture(stack, display, bone));
             }
         }
     }
 
     @Override
     public @NotNull ResourceLocation getAnimationLocation(ItemStack animatable) {
-        return ANIMATIONS;
+        return rig.animations();
     }
 }

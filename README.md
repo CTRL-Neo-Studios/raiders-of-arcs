@@ -33,6 +33,8 @@ A Minecraft 1.21.1 NeoForge gun mod inspired by ARC Raiders, featuring realistic
 
 ## First-person animation
 
+RoA bundles [CtrlMotion](ctrlmotion/) as a separate NeoForge mod inside the RoA JAR. Install RoA and AzureLib together. Leave the standalone CtrlMotion JAR out of the mods folder when using this bundle.
+
 The client blends `weapon.idle`, `weapon.sprinting` and `weapon.aim`. Sprint and aim keep their current pose and velocity when you reverse input. Draw plays locally. The server starts firing and all three phases of reload. Keep `weapon.reload.in` and `weapon.reload.out`. Aim and sprint no longer need entrance or exit clips.
 
 ### Tuning the motion
@@ -57,7 +59,7 @@ The game adds procedural motion to the whole first-person model after socket ali
 
 After exporting from Blockbench, run `gradlew.bat processResources` and use **F3+T** in the development client. Gradle sorts numeric keyframes in the packaged copy so whole-second keys cannot jump ahead of fractional ones. Run `gradlew.bat checkAnimationPlayback` for a headless AzureLib check. Restart the client after Java changes.
 
-See the [animation plan](plans/animation-system.md), [bundled library proposal](plans/animation-library.md), [visual effects proposal](plans/first-person-effects.md) and [playtest notes](sidenotes/animation-playtests.md).
+See the [animation plan](plans/animation-system.md), [CtrlMotion migration and build checks](plans/animation-library.md), [visual effects proposal](plans/first-person-effects.md) and [playtest notes](sidenotes/animation-playtests.md).
 
 ## Previewing an item in Blockbench
 

@@ -1,7 +1,7 @@
 package dev.ctrlneo.roa.foundation.animations.animators;
 
-import mod.azure.azurelib.common.animation.AzAnimator;
 import dev.ctrlneo.ctrlmotion.api.client.AnimationLayer;
+import mod.azure.azurelib.common.animation.AzAnimator;
 import mod.azure.azurelib.common.animation.controller.AzAnimationControllerContainer;
 import mod.azure.azurelib.common.animation.controller.AzBoneMask;
 

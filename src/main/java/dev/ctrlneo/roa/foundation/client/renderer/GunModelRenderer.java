@@ -1,13 +1,14 @@
 package dev.ctrlneo.roa.foundation.client.renderer;
 
 import com.mojang.math.Axis;
+import dev.ctrlneo.ctrlmotion.api.RigDefinition;
+import dev.ctrlneo.ctrlmotion.api.client.MotionItemRenderer;
 import dev.ctrlneo.roa.foundation.animations.animators.GunAzItemAnimator;
 import dev.ctrlneo.roa.foundation.client.AdsStateManager;
 import dev.ctrlneo.roa.foundation.client.RecoilManager;
 import mod.azure.azurelib.common.model.AzBone;
 import mod.azure.azurelib.common.render.AzLayerRenderer;
 import mod.azure.azurelib.common.render.AzRendererPipelineContext;
-import dev.ctrlneo.ctrlmotion.api.client.MotionItemRenderer;
 import mod.azure.azurelib.common.render.item.AzItemRendererPipeline;
 import mod.azure.azurelib.common.render.item.AzItemRendererPipelineContext;
 import net.minecraft.client.Minecraft;
@@ -18,15 +19,18 @@ import net.minecraft.world.item.ItemStack;
 import java.util.UUID;
 
 final class GunModelRenderer extends MotionItemRenderer {
-    GunModelRenderer(AzItemRendererPipeline pipeline, AzLayerRenderer<UUID, ItemStack> layers) {
+    private final RigDefinition rig;
+
+    GunModelRenderer(AzItemRendererPipeline pipeline, AzLayerRenderer<UUID, ItemStack> layers, RigDefinition rig) {
         super(pipeline, layers);
+        this.rig = rig;
     }
 
     @Override
     public void renderRecursively(AzRendererPipelineContext<UUID, ItemStack> context, AzBone bone, boolean rerender) {
         var view = ((AzItemRendererPipelineContext) context).getTransformType();
         var player = Minecraft.getInstance().player;
-        if (!"transform".equals(bone.getName()) || view == null || !view.firstPerson() || player == null
+        if (!rig.root().equals(bone.getName()) || view == null || !view.firstPerson() || player == null
                 || !player.getMainHandItem().is(context.animatable().getItem())
                 || (view == ItemDisplayContext.FIRST_PERSON_RIGHT_HAND) != (player.getMainArm() == HumanoidArm.RIGHT)) {
             super.renderRecursively(context, bone, rerender);
@@ -39,8 +43,9 @@ final class GunModelRenderer extends MotionItemRenderer {
             float weight = AdsStateManager.weight(Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true));
             var animator = itemRendererPipeline.getRenderer().getAnimator();
             if (animator instanceof GunAzItemAnimator gun) weight *= 1 - gun.reloadWeight();
-            if (weight > 0) {
-                AzBone socket = context.bakedModel().getBoneOrNull("roa_aim");
+            String aim = rig.sockets().get("aim");
+            if (weight > 0 && aim != null) {
+                AzBone socket = context.bakedModel().getBoneOrNull(aim);
                 if (socket != null) centerSocket(poses, socket, weight);
             }
             // Kick follows socket fitting so the fit never cancels the impulse.

@@ -75,7 +75,12 @@ public final class AnimationPlaybackCheck extends AzAnimator<String, String> {
     }
 
     private void checkRig(Gson gson, String name) throws Exception {
-        var stream = getClass().getResourceAsStream("/assets/roa/animations/item/weapons/" + name + ".animation.json");
+        var rig = GunAzItemAnimator.defaultRig(name);
+        for (var asset : List.of(rig.geometry(), rig.texture(), rig.animations())) {
+            var path = "/assets/" + asset.getNamespace() + "/" + asset.getPath();
+            Objects.requireNonNull(getClass().getResource(path), path);
+        }
+        var stream = getClass().getResourceAsStream("/assets/" + rig.animations().getNamespace() + "/" + rig.animations().getPath());
         try (var reader = new InputStreamReader(Objects.requireNonNull(stream), StandardCharsets.UTF_8)) {
             data = gson.fromJson(reader, AzBakedAnimations.class);
         }
