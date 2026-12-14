@@ -35,7 +35,11 @@ A Minecraft 1.21.1 NeoForge gun mod inspired by ARC Raiders, featuring realistic
 
 RoA bundles [CtrlMotion](ctrlmotion/) as a separate NeoForge mod inside the RoA JAR. Install RoA and AzureLib together. Leave the standalone CtrlMotion JAR out of the mods folder when using this bundle.
 
-The client blends `weapon.idle`, `weapon.sprinting` and `weapon.aim`. Sprint and aim keep their current pose and velocity when you reverse input. Draw plays locally. The server starts firing and all three phases of reload. Keep `weapon.reload.in` and `weapon.reload.out`. Aim and sprint no longer need entrance or exit clips.
+Run `gradlew.bat build` for the normal headless checks. Before distributing a build, run `gradlew.bat checkMotionRelease` with Java 21 and a graphical desktop. This also tests version selection, starts a dedicated GameTest server, then opens and closes a test client. The runs use `build/motion-checks/` and leave development saves alone. The conflict test deliberately triggers a NeoForge loading error and checks its cause.
+
+Run `gradlew.bat checkMotionPeers --configuration-cache --parallel --max-workers=5` separately to test multiplayer interruptions. This needs a graphical desktop and enough memory for two Minecraft clients and a local GameTest server. The [playtest notes](sidenotes/animation-playtests.md) describe the sequence and logs.
+
+The client blends `weapon.idle`, `weapon.sprinting` and `weapon.aim`. Sprint and aim keep their current pose and velocity when you reverse input. Draw plays locally. The server triggers the fire clip and owns reload timing and inventory changes. Clients sample reloads from the synchronized item state, including when an observer joins mid-action. Author one `weapon.reload` clip for a one-shot reload or a `weapon.reload.<count>round` clip for each sequential variant. CtrlMotion blends the first and last poses with the underlying layers. Aim, sprint and reload need no separate transition clips.
 
 ### Tuning the motion
 

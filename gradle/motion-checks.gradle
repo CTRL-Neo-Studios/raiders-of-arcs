@@ -1,0 +1,156 @@
+// These runs use real packaged mods in isolated game directories. The probe
+// belongs only to the verification runs, never to the two published artifacts.
+sourceSets {
+    motionProbe {
+        compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
+    }
+}
+
+def probe = tasks.register('motionProbeJar', Jar) {
+    archiveFileName = 'motionprobe.jar'
+    destinationDirectory = layout.buildDirectory.dir('motion-checks/fixtures')
+    from sourceSets.motionProbe.output
+}
+
+def pairDir = layout.buildDirectory.dir('motion-checks/peers')
+def preparePeers = tasks.register('prepareMotionPeers') {
+    doLast {
+        def dir = pairDir.get().asFile
+        dir.mkdirs()
+        dir.listFiles().findAll { it.name.endsWith('.signal') }.each { it.delete() }
+    }
+}
+
+def motionRun = { String name, String mode, List artifacts, String expected, String role = '' ->
+    def dir = layout.buildDirectory.dir("motion-checks/${name}")
+    def marker = dir.map { it.file('verified.txt') }
+    def log = dir.map { it.file('logs/latest.log') }
+    def reject = expected == 'incompatible'
+    def stage = tasks.register("stage${name.capitalize()}", Sync) {
+        from artifacts
+        into dir.map { it.dir('mods') }
+    }
+    neoForge.runs.create(name) {
+        type = mode
+        loadedMods = []
+        gameDirectory = dir
+        taskBefore stage
+        disableIdeRun()
+        systemProperty 'motionprobe.version', expected
+        systemProperty 'motionprobe.mode', mode
+        if (role) {
+            taskBefore preparePeers
+            systemProperty 'motionprobe.role', role
+            systemProperty 'motionprobe.dir', pairDir.get().asFile.absolutePath
+            if (mode == 'client') programArguments.addAll '--username', role
+        }
+        if (mode == 'gameTestServer') systemProperty 'neoforge.enabledGameTestNamespaces', 'minecraft'
+        if (mode == 'data') programArguments.addAll '--mod', 'motionprobe', '--all', '--output', 'generated'
+        if (mode == 'client') programArguments.addAll '--width', '854', '--height', '480'
+        logLevel = org.slf4j.event.Level.INFO
+    }
+    def runName = "run${name.capitalize()}"
+    tasks.withType(JavaExec).configureEach { task ->
+        if (task.name != runName) return
+        timeout = java.time.Duration.ofMinutes(4)
+        ignoreExitValue = reject
+        doFirst {
+            java.nio.file.Files.deleteIfExists(marker.get().asFile.toPath())
+            if (reject) java.nio.file.Files.deleteIfExists(log.get().asFile.toPath())
+        }
+        doLast {
+            def result = marker.get().asFile
+            if (reject) {
+                def message = log.get().asFile.getText('UTF-8')
+                def conflict = message.readLines().any { line ->
+                    line.contains('VERSION_RESOLUTION_FAILED') && line.contains('ctrlmotion-neoforge') &&
+                            line.contains('motionprobe.jar') && line.contains('roa-')
+                }
+                if (executionResult.get().exitValue == 0 || result.exists() || !conflict)
+                    throw new GradleException("Expected a CtrlMotion dependency range conflict. See ${log.get()}")
+                logger.lifecycle('Verified NeoForge rejected the conflicting CtrlMotion ranges.')
+                return
+            }
+            if (!result.isFile() || result.text.trim() != "${mode} ${expected}")
+                throw new GradleException("Missing or invalid motion probe result for ${runName}")
+        }
+    }
+}
+
+def host = tasks.named('jar')
+motionRun('motionClient', 'client', [host, probe], ctrlmotion_version)
+motionRun('motionServer', 'gameTestServer', [host, probe], ctrlmotion_version)
+
+motionRun('motionHost', 'gameTestServer', [host, probe], ctrlmotion_version, 'Host')
+motionRun('motionOwner', 'client', [host, probe], ctrlmotion_version, 'Owner')
+motionRun('motionObserver', 'client', [host, probe], ctrlmotion_version, 'Observer')
+tasks.register('checkMotionPeers') {
+    group = 'verification'
+    description = 'Run the owner and observer clients against an isolated loopback GameTest server.'
+    dependsOn 'runMotionHost', 'runMotionOwner', 'runMotionObserver'
+}
+
+def library = project(':ctrlmotion').tasks.named('jar', Jar)
+motionRun('motionSeparate', 'data', [host, probe, library], ctrlmotion_version)
+
+// A second consumer embeds the same bytecode with synthetic version metadata.
+// These archives are test inputs only and never go into libs or publication.
+def consumer = { String suffix, String simulated, String supported ->
+    def fixtures = layout.buildDirectory.dir("motion-checks/fixtures/${suffix}")
+    def artifact = "ctrlmotion-neoforge-${minecraft_version}"
+    def filename = "dev.ctrlneo.${artifact}-${simulated}.jar"
+    def variant = tasks.register("motion${suffix}Fixture", Jar) {
+        destinationDirectory = fixtures
+        archiveFileName = filename
+        manifest.attributes('Automatic-Module-Name': 'dev.ctrlneo.ctrlmotion')
+        from(zipTree(library.flatMap { it.archiveFile })) {
+            exclude 'META-INF/MANIFEST.MF'
+            filesMatching('META-INF/neoforge.mods.toml') {
+                filter { line -> line.startsWith('version = ') ? "version = \"${simulated}\"" : line }
+            }
+        }
+    }
+    def metadata = fixtures.map { it.file('metadata.json') }
+    def metadataText = groovy.json.JsonOutput.toJson([jars: [[
+        identifier: [group: 'dev.ctrlneo', artifact: artifact],
+        version: [range: supported, artifactVersion: simulated],
+        path: "META-INF/jarjar/${filename}", isObfuscated: false
+    ]]])
+    def generate = tasks.register("motion${suffix}Metadata") {
+        inputs.property('metadata', metadataText)
+        outputs.file(metadata)
+        doLast { metadata.get().asFile.setText(metadataText, 'UTF-8') }
+    }
+    tasks.register("motion${suffix}Consumer", Jar) {
+        destinationDirectory = fixtures
+        archiveFileName = 'motionprobe.jar'
+        from sourceSets.motionProbe.output
+        into('META-INF/jarjar') {
+            from variant
+            from generate
+        }
+    }
+}
+
+def compatible = consumer('Compatible', '0.1.1', '[0.1.1,0.2.0)')
+def conflict = consumer('Conflict', '0.2.0', '[0.2.0,0.3.0)')
+motionRun('motionCompatible', 'data', [host, compatible], '0.1.1')
+motionRun('motionConflict', 'data', [host, conflict], 'incompatible')
+
+tasks.register('checkMotionVersions') {
+    group = 'verification'
+    description = 'Check standalone, separately installed, compatible and incompatible CtrlMotion artifacts.'
+    dependsOn ':ctrlmotion:checkStagedMotion', 'runMotionSeparate', 'runMotionCompatible', 'runMotionConflict'
+}
+
+// Keep multiple full Minecraft processes from competing with the client.
+tasks.withType(JavaExec).configureEach {
+    if (name == 'runMotionClient') mustRunAfter 'checkMotionVersions', 'runMotionServer'
+    if (name == 'runMotionServer') mustRunAfter 'checkMotionVersions'
+}
+
+tasks.register('checkMotionRelease') {
+    group = 'verification'
+    description = 'Run the packaged client, dedicated GameTest server and local publication checks.'
+    dependsOn 'check', 'checkMotionVersions', 'runMotionServer', 'runMotionClient'
+}

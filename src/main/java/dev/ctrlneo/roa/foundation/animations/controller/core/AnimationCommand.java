@@ -10,8 +10,4 @@ public record AnimationCommand(String animationName, AzPlayBehavior playBehavior
     public AzCommand createAzureCommand(String controllerName) {
         return AzCommand.create(controllerName, this.animationName(), this.playBehavior());
     }
-
-    public AzCommand createAzureCommand() {
-        return this.createAzureCommand("base_controller");
-    }
 }

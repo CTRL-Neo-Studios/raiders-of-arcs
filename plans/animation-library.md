@@ -1,6 +1,6 @@
 # A bundled animation library for RoA
 
-**Status** — The first extraction is implemented. CtrlMotion 0.1.0 builds independently and ships inside RoA. The standalone release is still in development.
+**Status** — CtrlMotion 0.1.0 builds independently and ships inside RoA. The packaged client, dedicated GameTest server and version-selection checks are implemented. Publication remains local.
 
 Players install RoA and AzureLib as before. The standalone library JAR and the JAR nested inside RoA are byte-identical. Keep existing model files, clip names, controller names and item IDs stable during extraction.
 
@@ -15,10 +15,27 @@ Use Java 21 from the repository root.
 | `gradlew.bat checkAnimationPlayback` | Samples 641 frames per RoA rig and prints a fingerprint of ordered local bone positions, rotations and scales. Compare builds with the same assets. |
 | `gradlew.bat runBundledData` | Loads the packaged RoA JAR with NeoForge data generation under `build/bundle-run/`. Inspect `logs/debug.log` there for one mod container per entry point. |
 | `gradlew.bat :ctrlmotion:publish` | Stages the library, sources and Maven metadata in `ctrlmotion/build/staging/` locally |
+| `gradlew.bat :ctrlmotion:checkStagedMotion` | Runs the scanner directly from the local Maven artifact and checks that RoA classes are absent |
+| `gradlew.bat runMotionServer` | Starts a dedicated NeoForge GameTest server, verifies both registered items and exits |
+| `gradlew.bat runMotionClient` | Opens a Minecraft client, checks the rendered item registrations, models, bones and clips before and after a resource reload, then exits |
+| `gradlew.bat checkMotionVersions` | Runs the staged scanner and three NeoForge version-selection scenarios |
+| `gradlew.bat checkMotionRelease` | Runs the normal checks plus all the version, dedicated server and client checks. Requires a graphical desktop. |
 
 The [scanner example](../ctrlmotion/src/test/java/dev/ctrlneo/ctrlmotion/ScannerCheck.java) constructs two isolated playback instances with its own clip names. The [RoA integration check](../src/test/java/dev/ctrlneo/roa/foundation/animations/animators/AnimationPlaybackCheck.java) uses the shipped Kettle and Rattler tracks and a synthetic rig for exact layer assertions.
 
-The migration comparison matched pre-extraction playback for both rigs and all packaged RoA assets. Both source-set and bundled data generation loaded the two mods. Visual framing, multiplayer, resource reload during playback and a dedicated-server launch still need live validation.
+The migration comparison matched pre-extraction playback for both rigs and all packaged RoA assets. The client check validates assets at the menu. Run the [two-client interruption test](../sidenotes/animation-playtests.md) separately. First-person framing and resource reload during a live action still need visual playtesting.
+
+### Loader checks
+
+The [test mod](../src/motionProbe/) is built only for [verification runs](../gradle/motion-checks.gradle). Each run stages its own mods in `build/motion-checks/<run name>/mods/` with source bindings disabled. AzureLib remains an external dependency. Each successful launch must write a fresh `verified.txt` with the mode and selected version. The probe checks for exactly one loaded copy of each mod and samples the public blending API. A missing result fails the task even if the game exits normally.
+
+| Run | Installed alongside the RoA bundle | Required outcome |
+| --- | --- | --- |
+| `runMotionSeparate` | Standalone 0.1.0 plus the test consumer | One CtrlMotion 0.1.0. NeoForge can warn that it selected the external file. |
+| `runMotionCompatible` | Consumer bundling 0.1.1 and requiring `[0.1.1,0.2.0)` | One CtrlMotion 0.1.1 |
+| `runMotionConflict` | Consumer bundling 0.2.0 and requiring `[0.2.0,0.3.0)` | A nonzero exit and a fresh JarJar version-resolution error naming CtrlMotion and both consumers |
+
+The last two cases change only the version metadata of test copies. They exercise the loader's selection rules, not binary compatibility with future code. Update the fixture ranges when the supported minor version changes. The conflict run intentionally prints loader errors. See `logs/latest.log` in that run's directory. The library isolation check also rejects global mixin configs, automatic event subscribers and direct camera or hand event hooks.
 
 ## Identity and layout
 
@@ -58,7 +75,7 @@ RoA creates an immutable definition in `GunAzItemAnimator.defaultRig` and passes
 4. Return the evaluated pose, socket transforms and camera offsets to the host. Only the host decides whether an offset affects the view, player look or neither. The library sends no packets and registers no keybinds.
 5. Release playback on removal or disconnect. Invalidate cached model and bone references on resource reload. A missing optional socket leaves the authored pose intact.
 
-Map semantic roles such as `aim` and `camera` to the existing `roa_aim` and `roa_camera` groups in the RoA profile. Keep `weapon.*` clip names and `base_controller` / `fire_controller` dispatch IDs there too. A separate mod should be able to animate a handheld scanner with different names. Let the Blockbench preview read the same bindings when it gains profile support, with the current defaults for older projects.
+Map semantic roles such as `aim` and `camera` to the existing `roa_aim` and `roa_camera` groups in the RoA profile. Keep `weapon.*` clip names, the local `reload` layer and the `fire_controller` dispatch ID there too. A separate mod should be able to animate a handheld scanner with different names. Let the Blockbench preview read the same bindings when it gains profile support, with the current defaults for older projects.
 
 ## Building and distributing
 
@@ -80,4 +97,4 @@ The [ModDevGradle Jar-in-Jar guide](https://github.com/neoforged/ModDevGradle#ja
 | 4 | Package the nested mod and run the independent scanner example | Launch a packaged client and dedicated server with RoA and AzureLib. Launch the example with only its library and AzureLib dependencies. Verify each mod initializes once. |
 | 5 | Rehearse publication against a local Maven repository | Test two consumers bundling compatible versions, a separate installed copy, and incompatible ranges. Require one active runtime or a clear loader error. Check for duplicate camera callbacks and mixins. |
 
-Steps 1–3 have automated coverage. Step 4 has a headless consumer and a packaged loader check. Next, validate the client and dedicated server, then exercise the version combinations in step 5 before public release. See the [animation roadmap](animation-system.md) for gameplay and preview work.
+Steps 1 through 5 have automated coverage. Before public release, repeat compatibility checks against real published versions as they become available. The [animation roadmap](animation-system.md) tracks synchronized playback, multiplayer checks and upcoming work on sockets, hand fitting and preview controls.

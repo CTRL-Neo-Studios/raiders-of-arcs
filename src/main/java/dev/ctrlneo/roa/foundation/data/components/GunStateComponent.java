@@ -6,8 +6,8 @@ package dev.ctrlneo.roa.foundation.data.components;
  */
 public record GunStateComponent(
         boolean isReloading,
-        long reloadStartTime,         // When current reload sequence started
-        int currentSequenceRounds,    // For SEQUENTIAL: how many rounds this sequence will add
+        long reloadStartTime,         // Main start while active, exit start when inactive (0 means idle)
+        int currentSequenceRounds,    // Sequential clip variant, retained through the completion fade
         boolean isUnholstering,
         long unholsterStartTime,      // When unholster animation started
         long lastFireTime,            // Last time the gun was fired
@@ -29,22 +29,16 @@ public record GunStateComponent(
         );
     }
 
-    public GunStateComponent cancelReload() {
-        return new GunStateComponent(
-                false, 0, 0,
-                isUnholstering, unholsterStartTime,
-                lastFireTime, burstShotsFired
-        );
+    // Keep the authoritative exit tick on the existing wire field, including for late observers.
+    public GunStateComponent cancelReload(long currentTime) {
+        return withReloading(false, currentTime, 0);
     }
 
-    public GunStateComponent completeReload() {
-        return new GunStateComponent(
-                false, 0, 0,
-                isUnholstering, unholsterStartTime,
-                lastFireTime, burstShotsFired
-        );
+    public GunStateComponent completeReload(long currentTime) {
+        // A late observer needs the final sequence variant to sample its last pose.
+        return withReloading(false, currentTime, currentSequenceRounds);
     }
-    
+
     /**
      * Start next reload sequence (for SEQUENTIAL reloads).
      */

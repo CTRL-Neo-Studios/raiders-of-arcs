@@ -6,6 +6,7 @@ import mod.azure.azurelib.common.animation.controller.AzAnimationControllerConta
 import mod.azure.azurelib.common.animation.controller.AzBoneMask;
 import mod.azure.azurelib.common.animation.dispatch.AzDispatchSide;
 import mod.azure.azurelib.common.animation.dispatch.command.sequence.AzSequence;
+import mod.azure.azurelib.common.animation.play_behavior.AzPlayBehaviors;
 
 /**
  * One AzureLib layer owned by one animator. Construct in evaluation order
@@ -35,6 +36,42 @@ public final class AnimationLayer<T> {
 
     public float activeWeight() {
         return controller.stateMachine().isStopped() ? 0 : (float) controller.weight();
+    }
+
+    /**
+     * Sample a clip from an external clock. Start directly at the requested frame
+     * and hold the end until the host selects another phase or stops this layer.
+     * A new event may reuse the same clip, including on consecutive frames.
+     */
+    public void sampleAt(T item, String clip, long event, double elapsed, double duration, double weight) {
+        var animation = animator.getAnimation(item, clip);
+        if (animation == null || !(animation.length() > 0) || !(duration > 0)
+                || !Double.isFinite(duration) || !Double.isFinite(elapsed)) {
+            stop();
+            return;
+        }
+
+        double speed = animation.length() / duration;
+        double sample = Math.clamp(elapsed * speed, 0, Math.nextDown(animation.length()));
+        if (!receivedEvent || lastEvent != event || controller.stateMachine().isStopped()
+                || !clip.equals(sequenceStart())) {
+            // AzureLib coalesces identical sequences unless the previous run has stopped.
+            if (!controller.stateMachine().isStopped()) controller.stateMachine().stop();
+            var sequence = AzSequence.create().then(clip, AzPlayBehaviors.HOLD_ON_LAST_FRAME,
+                    properties -> properties.withAnimationSpeed(speed).withStartTickOffset(sample));
+            controller.run(AzDispatchSide.CLIENT, sequence.toAnimationSequence());
+            receivedEvent = true;
+            lastEvent = event;
+        } else {
+            controller.controllerTimer().seek(sample);
+        }
+        weight(weight);
+    }
+
+    public void stop() {
+        if (!controller.stateMachine().isStopped()) controller.stateMachine().stop();
+        weight(0);
+        receivedEvent = false;
     }
 
     /** First requested clip, available even before AzureLib samples its first frame. */
@@ -71,7 +108,7 @@ public final class AnimationLayer<T> {
         return playing == null ? 1 : ease(playing.animation().length() - controller.sampleTick(), duration);
     }
 
-    private static double ease(double ticks, double duration) {
+    public static double ease(double ticks, double duration) {
         if (duration <= 0) return 1;
         double t = Math.clamp(ticks / duration, 0, 1);
         return t * t * (3 - 2 * t);

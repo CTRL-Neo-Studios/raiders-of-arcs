@@ -1,0 +1,127 @@
+package dev.ctrlneo.motionprobe;
+
+import com.mojang.logging.LogUtils;
+import dev.ctrlneo.roa.foundation.RoaDataComponents;
+import dev.ctrlneo.roa.foundation.RoaItems;
+import mod.azure.azurelib.common.animation.cache.AzItemIdentity;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.players.PlayerList;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Blocks;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.util.Optional;
+import java.util.concurrent.locks.LockSupport;
+
+/** The stock GameTest player list has one slot. Use two disposable, unsaved test players. */
+final class PeerHost {
+    private final GameTestHelper test;
+    private final MinecraftServer server;
+    private final BlockPos origin;
+    private ServerPlayer owner, observer;
+    private long nextTick;
+    private long start;
+    private int starts;
+
+    PeerHost(GameTestHelper test) {
+        this.test = test;
+        server = test.getLevel().getServer();
+        origin = test.absolutePos(new BlockPos(0, 12, 0));
+    }
+
+    void start() {
+        var players = new PlayerList(server, server.registries(), null, 2) {
+            @Override public Optional<CompoundTag> load(ServerPlayer player) { return Optional.empty(); }
+            @Override protected void save(ServerPlayer player) {}
+        };
+        server.setPlayerList(players);
+        players.setViewDistance(3);
+        players.setSimulationDistance(3);
+        for (int x = -5; x <= 5; x++) {
+            for (int z = -6; z <= 6; z++) {
+                test.getLevel().setBlockAndUpdate(origin.offset(x, -1, z), Blocks.STONE.defaultBlockState());
+            }
+        }
+        try {
+            var loopback = InetAddress.getByName("127.0.0.1");
+            int port;
+            try (var socket = new ServerSocket(0, 2, loopback)) {
+                port = socket.getLocalPort();
+            }
+            server.getConnection().startTcpServerListener(loopback, port);
+            PeerRun.signal("port", String.valueOf(port));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        test.onEachTick(this::tick);
+    }
+
+    private final long[] completionTicks = new long[2];
+
+    private void tick() {
+        // GameTestServer normally sprints through ticks. Match the real clients'
+        // 20 Hz clock, without accumulating catch-up work after a slow frame.
+        // Chunk loading and player joins can unpark the server thread early.
+        long remaining;
+        while ((remaining = nextTick - System.nanoTime()) > 0 && !Thread.currentThread().isInterrupted()) {
+            LockSupport.parkNanos(remaining);
+        }
+        nextTick = System.nanoTime() + 50_000_000L;
+        if (!PeerRun.read("failed").isEmpty()) {
+            test.fail("Client failed: " + PeerRun.read("failed"));
+            return;
+        }
+        for (var player : server.getPlayerList().getPlayers()) {
+            boolean local = player.getGameProfile().getName().equals("Owner");
+            if (local ? player == owner : player == observer) continue;
+            player.teleportTo(test.getLevel(), origin.getX() + .5, origin.getY(), origin.getZ() + (local ? -2 : 2),
+                    local ? 0 : 180, 0);
+            if (local) {
+                owner = player;
+                for (int i = 0; i < 2; i++) {
+                    var stack = RoaItems.KETTLE.get().getDefaultInstance();
+                    AzItemIdentity.getOrCreate(stack);
+                    owner.getInventory().setItem(i, stack);
+                }
+                owner.getInventory().setItem(8, new ItemStack(RoaItems.LIGHT_AMMO.get(), 60));
+            } else {
+                observer = player;
+            }
+        }
+        if (owner != null) {
+            var stack = owner.getMainHandItem();
+            var state = stack.get(RoaDataComponents.GUN_STATE.get());
+            if (state != null && state.isReloading() && start != state.reloadStartTime()) {
+                start = state.reloadStartTime();
+                starts++;
+                if (starts == 2 || starts == 4) {
+                    var timing = stack.get(RoaDataComponents.GUN_RELOAD.get());
+                    completionTicks[starts / 2 - 1] = start + timing.getReloadDurationTicks();
+                }
+                LogUtils.getLogger().info("Motion server action {} stack {} start {}",
+                        starts, AzItemIdentity.peek(stack), start);
+            }
+            if (starts == 4 && test.getLevel().getGameTime() == start + 15)
+                PeerRun.signal("rejoin", "yes");
+        }
+        if (!PeerRun.read("Owner").isEmpty() && !PeerRun.read("Observer").isEmpty()) {
+            test.assertTrue(starts == 4, "Server started " + starts + " actions instead of 4");
+            for (int i = 0; i < 2; ++i) {
+                var stack = owner.getInventory().getItem(i);
+                var state = stack.get(RoaDataComponents.GUN_STATE.get());
+                test.assertTrue(state != null && !state.isReloading() && state.reloadStartTime() == completionTicks[i]
+                                && !stack.has(RoaDataComponents.AIMING.get()),
+                        "Stale server state in slot " + i);
+            }
+            MotionProbe.passed();
+            test.succeed();
+        }
+    }
+}

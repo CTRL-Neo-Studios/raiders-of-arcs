@@ -67,16 +67,32 @@ def checkIsolation = tasks.register('checkIsolation') {
             zip.entries().each { entry ->
                 if (entry.name.startsWith('assets/roa/') || entry.name.startsWith('data/roa/'))
                     throw new GradleException("Host resource in CtrlMotion: ${entry.name}")
+                if (entry.name.endsWith('.mixins.json'))
+                    throw new GradleException("Unexpected global mixin config: ${entry.name}")
                 if (entry.name.endsWith('.class')) {
                     def data = zip.getInputStream(entry).getText('ISO-8859-1')
                     if (data.contains('dev/ctrlneo/roa/') || data.contains('dev.ctrlneo.roa.'))
                         throw new GradleException("Host dependency in CtrlMotion: ${entry.name}")
+                    if (data.contains('net/neoforged/fml/common/EventBusSubscriber') ||
+                            data.contains('net/neoforged/neoforge/client/event/ViewportEvent') ||
+                            data.contains('net/neoforged/neoforge/client/event/RenderHandEvent'))
+                        throw new GradleException("Camera and hand callbacks belong to the host: ${entry.name}")
                 }
             }
         }
     }
 }
 tasks.named('check') { dependsOn checkMotion, checkIsolation }
+
+// Rehearse the published artifact without putting development classes on the
+// scanner's classpath. Keep publication out of ordinary builds.
+def stagedJar = layout.buildDirectory.file("staging/dev/ctrlneo/${base.archivesName.get()}/${version}/${base.archivesName.get()}-${version}.jar")
+tasks.register('checkStagedMotion', JavaExec) {
+    dependsOn 'publishCtrlmotionPublicationToStagingRepository'
+    classpath = files(stagedJar) + (sourceSets.test.runtimeClasspath - sourceSets.main.output)
+    systemProperty 'ctrlmotion.testArtifact', stagedJar.get().asFile.absolutePath
+    mainClass = 'dev.ctrlneo.ctrlmotion.ScannerCheck'
+}
 
 publishing {
     publications {

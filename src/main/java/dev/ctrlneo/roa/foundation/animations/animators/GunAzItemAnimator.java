@@ -7,6 +7,7 @@ import dev.ctrlneo.roa.foundation.RoaDataComponents;
 import dev.ctrlneo.roa.foundation.client.AdsStateManager;
 import dev.ctrlneo.roa.foundation.client.GunAnimationStateManager;
 import dev.ctrlneo.roa.foundation.client.ItemCameraMotion;
+import dev.ctrlneo.roa.foundation.items.GunItem;
 import dev.ctrlneo.roa.foundation.utils.Reference;
 import mod.azure.azurelib.common.animation.controller.AzAnimationControllerContainer;
 import mod.azure.azurelib.common.animation.impl.AzItemAnimator;
@@ -79,7 +80,18 @@ public class GunAzItemAnimator extends AzItemAnimator {
             aimWeight = observerAim.sample(0);
         }
 
-        layers.pose(stack, sprintWeight, aimWeight, first, RoaConfig.CLIENT.actionBlendSeconds.get() * 20);
+        double fadeTicks = RoaConfig.CLIENT.actionBlendSeconds.get() * 20;
+        layers.pose(stack, sprintWeight, aimWeight, first, fadeTicks);
+        boolean held = first || view == ItemDisplayContext.THIRD_PERSON_LEFT_HAND
+                || view == ItemDisplayContext.THIRD_PERSON_RIGHT_HAND;
+        var state = stack.get(RoaDataComponents.GUN_STATE.get());
+        var config = stack.get(RoaDataComponents.GUN_RELOAD.get());
+        if (held && player != null && state != null && config != null && stack.getItem() instanceof GunItem gun) {
+            layers.reload(stack, gun.animatorController, state, config,
+                    player.level().getGameTime() + (double) partialTick, fadeTicks);
+        } else {
+            layers.hideReload();
+        }
         if (main) {
             layers.draw(stack, GunAnimationStateManager.drawId(),
                     player.level().getGameTime() - GunAnimationStateManager.drawTick());

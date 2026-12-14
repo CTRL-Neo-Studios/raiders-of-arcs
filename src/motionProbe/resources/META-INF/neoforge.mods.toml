@@ -1,0 +1,15 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "MIT"
+
+[[mods]]
+modId = "motionprobe"
+version = "1.0.0"
+displayName = "CtrlMotion integration check"
+
+[[dependencies.motionprobe]]
+modId = "ctrlmotion"
+type = "required"
+versionRange = "[0.1.0,)"
+ordering = "AFTER"
+side = "BOTH"

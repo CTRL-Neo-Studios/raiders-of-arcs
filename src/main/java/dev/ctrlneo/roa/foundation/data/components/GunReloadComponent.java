@@ -16,6 +16,9 @@ public record GunReloadComponent(
         float reloadDuration,  // Duration in seconds: for ONE_SHOT = full reload, for SEQUENTIAL = per-sequence
         int sequenceSize       // How many rounds per sequence (1, 2, 3, etc.) - only used for SEQUENTIAL
 ) {
+    // Gameplay lead time before the first sequence, independent of client blend settings.
+    public static final int LEAD_IN_TICKS = 4;
+
     public static final Codec<GunReloadComponent> CODEC = RecordCodecBuilder.create(instance ->
             instance.group(
                     Codec.STRING.xmap(ReloadType::valueOf, ReloadType::name).fieldOf("reloadType").forGetter(GunReloadComponent::reloadType),

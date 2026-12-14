@@ -67,7 +67,15 @@ public final class ScannerCheck extends AzAnimator<String, String> {
         if (!(Math.abs(actual - expected) < .001)) throw new AssertionError(actual + " != " + expected);
     }
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
+        var expected = System.getProperty("ctrlmotion.testArtifact");
+        if (expected != null) {
+            var actual = PoseBlend.class.getProtectionDomain().getCodeSource().getLocation();
+            if (!java.nio.file.Files.isSameFile(java.nio.file.Path.of(actual.toURI()), java.nio.file.Path.of(expected)))
+                throw new AssertionError("Scanner picked up the wrong library: " + actual);
+            if (ScannerCheck.class.getResource("/dev/ctrlneo/roa/Roa.class") != null)
+                throw new AssertionError("Host classes on standalone scanner classpath");
+        }
         var blend = new PoseBlend();
         blend.advance(0, true, .2);
         near(blend.sample(4), .98);
@@ -98,5 +106,20 @@ public final class ScannerCheck extends AzAnimator<String, String> {
         near(camera.rollDegrees(), -15);
         camera.consume(left, 1);
         near(camera.rollDegrees(), 0);
+
+        // A host owns the clock. A repeated render at a different wall time
+        // must keep the same frame, even when two instances use the same clip.
+        var sweep = left.getAnimationControllerContainer().getOrNull("sweep");
+        left.scan.sampleAt("scanner", "scan", 1, 2.5, 10, .5);
+        left.animate("scanner", 0);
+        near(sweep.sampleTick(), 5);
+        left.tick += 8;
+        left.scan.sampleAt("scanner", "scan", 1, 2.5, 10, .5);
+        left.animate("scanner", 0);
+        near(sweep.sampleTick(), 5);
+        left.scan.stop();
+        left.animate("scanner", 0);
+        near(left.scan.activeWeight(), 0);
+        near(right.scan.activeWeight(), 1);
     }
 }

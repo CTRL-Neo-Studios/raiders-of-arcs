@@ -2,7 +2,7 @@ package dev.ctrlneo.roa.foundation.animations.controller.guns;
 
 import dev.ctrlneo.roa.foundation.animations.controller.GunAnimatorController;
 
-/** Clip lengths in kettle.animation.json, excluding the separate in/out transitions. */
+/** Clip lengths in kettle.animation.json. */
 public class KettleGunAnimatorController extends GunAnimatorController {
     
     @Override

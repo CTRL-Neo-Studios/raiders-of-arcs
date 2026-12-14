@@ -5,16 +5,13 @@ import mod.azure.azurelib.common.animation.play_behavior.AzPlayBehaviors;
 
 /** Immutable action definitions shared by stacks. All playback state lives on the client. */
 public class GunAnimatorController {
-    private final AnimationState FIRE, AIM_FIRE, RELOAD, RELOAD_IN, RELOAD_OUT;
+    private final AnimationState FIRE, AIM_FIRE, RELOAD;
 
     public GunAnimatorController() {
         AnimationDurations durations = getAnimationDurations();
         FIRE = new AnimationState("FIRE", "weapon.fire", AzPlayBehaviors.PLAY_ONCE, durations.fireSeconds);
         AIM_FIRE = new AnimationState("AIM_FIRE", "weapon.aim_fire", AzPlayBehaviors.PLAY_ONCE, durations.aimFireSeconds);
-        // Hold between server phases so network jitter cannot expose a frame of idle.
-        RELOAD_IN = new AnimationState("RELOAD_IN", "weapon.reload.in", AzPlayBehaviors.HOLD_ON_LAST_FRAME, .2f);
         RELOAD = new AnimationState("RELOAD", "weapon.reload", AzPlayBehaviors.HOLD_ON_LAST_FRAME, durations.reloadSeconds);
-        RELOAD_OUT = new AnimationState("RELOAD_OUT", "weapon.reload.out", AzPlayBehaviors.PLAY_ONCE, .2f);
     }
 
     /**
@@ -22,20 +19,6 @@ public class GunAnimatorController {
      */
     public AnimationState getFireState(boolean isAiming) {
         return isAiming ? AIM_FIRE : FIRE;
-    }
-    
-    /**
-     * Get the RELOAD_IN transition state (entrance animation for reload).
-     */
-    public AnimationState getReloadInState() {
-        return RELOAD_IN;
-    }
-    
-    /**
-     * Get the RELOAD_OUT transition state (exit animation for reload).
-     */
-    public AnimationState getReloadOutState() {
-        return RELOAD_OUT;
     }
     
     /**
