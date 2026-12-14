@@ -1,6 +1,8 @@
 package dev.ctrlneo.roa.foundation.animations.animators;
 
+import dev.ctrlneo.roa.RoaConfig;
 import dev.ctrlneo.roa.foundation.RoaDataComponents;
+import dev.ctrlneo.ctrlmotion.api.PoseBlend;
 import dev.ctrlneo.roa.foundation.client.AdsStateManager;
 import dev.ctrlneo.roa.foundation.client.GunAnimationStateManager;
 import dev.ctrlneo.roa.foundation.client.ItemCameraMotion;
@@ -24,6 +26,13 @@ public class GunAzItemAnimator extends AzItemAnimator {
     }
 
     private GunAnimationLayers<ItemStack> layers;
+    private final PoseBlend observerAim = new PoseBlend();
+    private final PoseBlend observerSprint = new PoseBlend();
+    private double lastTime;
+
+    public float reloadWeight() {
+        return layers == null ? 0 : layers.reloadWeight();
+    }
 
     @Override
     public void registerControllers(AzAnimationControllerContainer<ItemStack> controllers) {
@@ -41,12 +50,22 @@ public class GunAzItemAnimator extends AzItemAnimator {
         boolean main = player != null && player.getMainHandItem().is(stack.getItem())
                 && (first ? (view == ItemDisplayContext.FIRST_PERSON_RIGHT_HAND)
                     == (player.getMainArm() == HumanoidArm.RIGHT) : holder == player);
-        boolean running = holder != null && holder.isSprinting() && holder.onGround();
-        float sprintWeight = main ? GunAnimationStateManager.sprintWeight(partialTick) : running ? 1 : 0;
-        float aimWeight = main ? AdsStateManager.weight(partialTick)
-                : holder != null && stack.has(RoaDataComponents.AIMING.get()) ? 1 : 0;
+        double elapsed = Math.max(0, time - lastTime);
+        lastTime = time;
+        float sprintWeight, aimWeight;
+        if (main) {
+            sprintWeight = GunAnimationStateManager.sprintWeight(partialTick);
+            aimWeight = AdsStateManager.weight(partialTick);
+        } else {
+            boolean aiming = holder != null && stack.has(RoaDataComponents.AIMING.get());
+            observerSprint.advance(elapsed, holder != null && holder.isSprinting() && holder.onGround() && !aiming,
+                    RoaConfig.CLIENT.sprintBlendSeconds.get());
+            observerAim.advance(elapsed, aiming, .2 * RoaConfig.CLIENT.aimBlendScale.get());
+            sprintWeight = observerSprint.sample(0);
+            aimWeight = observerAim.sample(0);
+        }
 
-        layers.pose(stack, sprintWeight, aimWeight);
+        layers.pose(stack, sprintWeight, aimWeight, first, RoaConfig.CLIENT.actionBlendSeconds.get() * 20);
         if (main) {
             layers.draw(stack, GunAnimationStateManager.drawId(),
                     player.level().getGameTime() - GunAnimationStateManager.drawTick());

@@ -33,11 +33,31 @@ A Minecraft 1.21.1 NeoForge gun mod inspired by ARC Raiders, featuring realistic
 
 ## First-person animation
 
-The client blends `weapon.idle`, `weapon.sprinting` and `weapon.aim`. The sprint and aim `.in` and `.out` clips are optional authoring references. The runtime follows the current inputs even when you reverse direction halfway through a transition. Draw plays locally. The server still starts the action clips, including all three phases of reload.
+The client blends `weapon.idle`, `weapon.sprinting` and `weapon.aim`. Sprint and aim keep their current pose and velocity when you reverse input. Draw plays locally. The server starts firing and all three phases of reload. Keep `weapon.reload.in` and `weapon.reload.out`. Aim and sprint no longer need entrance or exit clips.
+
+### Tuning the motion
+
+Start the updated client once to generate the **[animation]** section of `config/roa-client.toml` (under `run/` in development). Use matching builds on the server and client because firing now has its own controller.
+
+| Setting | Default | Range | Effect |
+| --- | ---: | ---: | --- |
+| `aimBlendScale` | 1.0 | 0.25–3 | Multiplies the item's aim duration for pose, zoom and mouse sensitivity |
+| `sprintBlendSeconds` | 0.22 | 0.05–0.8 | Seconds to reach 98% of the sprint pose or return to rest |
+| `actionBlendSeconds` | 0.10 | 0–0.2 | Crossfade at draw exit, reload entrance and reload exit |
+| `itemKick` | 1.0 | 0–2 | Strength of the first-person model impulse |
+| `kickRiseSeconds` | 0.055 | 0.015–0.15 | Seconds for the camera impulse to peak |
+
+For a softer feel, try 1.25 for aim, 0.28 seconds for sprint and 0.14 seconds for actions. Set `itemKick` to zero to isolate camera recovery. The separate `accessibility.cameraMotion` control scales the authored camera track.
+
+### Authoring an aim socket
+
+Keep the model and arms under the `transform` root. Add one empty group named `roa_aim` under the animated body, as in Kettle. Move its pivot to the point you want centered. With **Export Empty Groups** enabled, export geometry along with your animation edits. On `weapon.aim`, the RoA preview and game center that pivot horizontally and vertically. The pose still sets rotation, depth and arm placement. Models without this group use their authored pose.
+
+The game adds procedural motion to the whole first-person model after socket alignment. The first-person firing layer reads only `trigger` and `blowback_slider` tracks. Keep the full firing clips for third person. Blockbench shows the authored clips and socket fit. Check dynamic blends and procedural kick in Minecraft.
 
 After exporting from Blockbench, run `gradlew.bat processResources` and use **F3+T** in the development client. Gradle sorts numeric keyframes in the packaged copy so whole-second keys cannot jump ahead of fractional ones. Run `gradlew.bat checkAnimationPlayback` for a headless AzureLib check. Restart the client after Java changes.
 
-See the [animation plan](plans/animation-system.md) and [playtest notes](sidenotes/animation-playtests.md).
+See the [animation plan](plans/animation-system.md), [bundled library proposal](plans/animation-library.md), [visual effects proposal](plans/first-person-effects.md) and [playtest notes](sidenotes/animation-playtests.md).
 
 ## Previewing an item in Blockbench
 

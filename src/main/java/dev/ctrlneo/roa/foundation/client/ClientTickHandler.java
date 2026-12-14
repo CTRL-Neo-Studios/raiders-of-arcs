@@ -58,7 +58,7 @@ public class ClientTickHandler {
         // Update ADS transition speed
         GunStatsComponent stats = GunUtils.getEffectiveStats(mainHandStack);
         if (stats != null) {
-            AdsStateManager.setTransitionSpeed(stats.adsSpeed());
+            AdsStateManager.setTransitionSpeed(stats.adsSpeed() * RoaConfig.CLIENT.aimBlendScale.get().floatValue());
         }
 
         checkUnholsterCompletion(mainHandStack, player);
@@ -71,8 +71,7 @@ public class ClientTickHandler {
         }
         AdsStateManager.updateAdsProgress();
         GunAnimationStateManager.tick(player.isSprinting() && player.onGround()
-                && !AdsStateManager.isPlayerAiming() && !reloading);
-        RecoilManager.updateRecoil();
+                && !AdsStateManager.isPlayerAiming() && !reloading, RoaConfig.CLIENT.sprintBlendSeconds.get());
         handleAutomaticFire(mc, mainHandStack);
     }
 
@@ -90,7 +89,7 @@ public class ClientTickHandler {
         if (previousGun == null) return;
         setAiming(false);
         AdsStateManager.reset();
-        RecoilManager.reset();
+        RecoilManager.releaseItem();
         GunAnimationStateManager.reset();
         previousGun = null;
         previousPlayer = null;

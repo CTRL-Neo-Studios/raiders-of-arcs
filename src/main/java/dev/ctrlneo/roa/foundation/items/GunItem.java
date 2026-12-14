@@ -153,7 +153,7 @@ public class GunItem extends Item {
             AnimationCommand command = fireState.getAnimationCommand();
             
             // Create and dispatch AzCommand using the helper method
-            command.createAzureCommand().sendForItem(player, stack);
+            command.createAzureCommand("fire_controller").sendForItem(player, stack);
         }
 
         // Update components

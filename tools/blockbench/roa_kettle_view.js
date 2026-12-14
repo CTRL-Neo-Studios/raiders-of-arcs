@@ -97,14 +97,9 @@
 
     function updateCamera({view, frame, marks}) {
         const {zoom = .8, strength = 1} = overrides.get(Project) || {};
-        // Approximate the transition while scrubbing a standalone clip.
         const name = Animation.selected?.name;
-        let aim = name === 'weapon.aim' || name === 'weapon.aim_fire' ? 1 : 0;
-        if (name === 'weapon.aim.in' || name === 'weapon.aim.out') {
-            const fraction = Math.min(1, Math.max(0, Timeline.time / Animation.selected.length));
-            aim = name === 'weapon.aim.in' ? fraction : 1 - fraction;
-        }
-        const fov = 70 * (1 - (1 - zoom) * aim * aim * (3 - 2 * aim));
+        const aim = name === 'weapon.aim' || name === 'weapon.aim_fire';
+        const fov = aim ? 70 * zoom : 70;
         if (view.camPers.fov !== fov) view.setFOV(fov);
 
         // Read Blockbench's evaluated pose, including scrubbing, easing and blending.
@@ -141,6 +136,20 @@
             model.matrixAutoUpdate = false;
             model.matrix.premultiply(display);
             model.updateMatrixWorld(true);
+            if (Animation.selected?.name === 'weapon.aim') {
+                const socket = Group.all.find(group => group.name === 'roa_aim')?.mesh;
+                if (socket) {
+                    // Translate the whole item in the camera plane, preserving
+                    // the authored roll and eye distance. Never change keyframes.
+                    const camera = view.camPers;
+                    const delta = socket.getWorldPosition(state.socketPoint).applyMatrix4(camera.matrixWorldInverse);
+                    delta.set(-delta.x, -delta.y, 0).applyQuaternion(camera.quaternion);
+                    model.matrix.elements[12] += delta.x;
+                    model.matrix.elements[13] += delta.y;
+                    model.matrix.elements[14] += delta.z;
+                    model.updateMatrixWorld(true);
+                }
+            }
             return saved.render.apply(view, args);
         } finally {
             model.matrix.copy(previous);
@@ -197,7 +206,8 @@
         camera.near = 0.05 * 16;
         camera.zoom = 1;
         camera.updateProjectionMatrix();
-        session = {view, saved, display, model: Project.model_3d, previous: new THREE.Matrix4(), ...framing(view)};
+        session = {view, saved, display, model: Project.model_3d, previous: new THREE.Matrix4(),
+            socketPoint: new THREE.Vector3(), ...framing(view)};
         view.render = renderFirstPerson;
         action.setIcon('videocam_off');
         updateCamera(session);
@@ -208,7 +218,7 @@
         author: 'Raiders of ARCs',
         icon: 'videocam',
         description: 'Preview Minecraft item transforms and camera animation in AzureLib projects.',
-        version: '1.2.0',
+        version: '1.3.0',
         min_version: '5.2.0',
         variant: 'both',
         onload() {

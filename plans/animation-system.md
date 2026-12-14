@@ -2,23 +2,28 @@
 
 The next weapon should need one idle loop, an optional sprint loop, an aim pose and its action clips. Changing direction during a blend should always start from what the player can see.
 
+The [bundled animation library plan](animation-library.md) defines how to give the reusable runtime its own namespace and publish it independently later. Keep new clip names, item rules and networking in RoA profiles and adapters.
+
 ## Current runtime
 
 | Layer, in evaluation order | Source | Behavior |
 | --- | --- | --- |
 | Idle | Client | Continuous breathing under other poses |
-| Sprint | Client | Four ticks from rest to full weight, reversible every tick |
-| Aim | Client | Shares eased progress with FOV and uses the item's ADS duration |
+| Sprint | Client | Reversible damped blend, 0.22 seconds by default |
+| Aim | Client | Shares damped progress with FOV and sensitivity |
 | Draw | Local selection | Plays once and yields to movement and aim |
-| Action | Server acceptance | Overrides keyed channels while active, then exposes the current pose |
+| Fire | Server acceptance | First-person detail tracks or full third-person clip |
+| Reload | Server acceptance | Fades in on entrance and out on exit |
+| Aim socket | First-person renderer | Centers the animated pivot as aim increases, yielding to reload |
+| Item kick | First-person renderer | Independent impulse applied to the whole rig after fitting |
 
-The camera follows the evaluated root group. The server handles gameplay. ADS sends a boolean when intent changes and observers read the synchronized item flag. Local poses never send clip names. Fire and reload still use AzureLib action messages. Existing reload entrance and exit clips remain active.
+Camera kick applies frame-sampled changes to player look. The evaluated `roa_camera` rotation adds a visual layer. Each impulse has its own clock, and switching slots releases the old model while the camera finishes recovering. ADS sends a boolean when intent changes and observers read the synchronized item flag. Local poses never send clip names. Fire and reload still use AzureLib action messages.
 
 ## Next changes
 
 1. **Test interruptions with two clients.** Check quick taps, sprint into aim, toggle aim during reload, cancel mid-clip, change slots between two copies, reconnect and join during an action. Log action starts and item identity on both clients. Check that the pose returns without a stale camera, held final frame or duplicate start. Repeat with latency before changing the protocol again.
 2. **Move reload playback onto the synchronized clock.** Use the existing reload start tick and sequence count. Seek into a late clip using elapsed ticks divided by gameplay duration, scaled to the authored length. Handle a new sequence even when it reuses the same clip. Compare both paths in tests, then remove phase dispatch together with its client consumer. Keep inventory changes server-only.
-3. **Add an aim socket contract.** Prototype an empty child group named `roa_aim` under the animated body. Define its local forward/up axes and eye offset in Blockbench. Resolve an attachment override first, then the base socket, then the authored aim pose. Fit the item root after sampling animation and weight the correction by the same aim curve as FOV. Keep camera motion independent. Verify right and left views and compare the projected anchor at multiple aspect ratios. The current attachment schema has no optic slot, so persistence and UI need a separate change.
+3. **Extend socket support to attachments.** Kettle has a positional `roa_aim` under the animated body. Rattler uses the authored fallback. Define forward and up axes plus an eye offset for future attachment rigs. Resolve an attachment override first, then the base socket, then the authored pose. Verify right and left views and compare framing at multiple aspect ratios. The current attachment schema needs an optic slot, persistence and UI.
 4. **Prototype hand fitting on a second rig.** Start with a named hand target and a wrist offset. Test AzureLib's IK facilities on a segmented test arm before changing the existing single-piece Minecraft arms. Fade target influence to zero during authored hand motion. Keep the original arm tracks available for comparison.
 5. **Expand preview controls.** Add a continuous aim/sprint blend preview and a socket overlay. Compare frames at weights 0, 0.5 and 1 with the in-game render. Keep settings scoped to the open project and avoid writing preview changes into the model.
 

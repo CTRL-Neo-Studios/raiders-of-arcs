@@ -26,7 +26,8 @@ public class MouseHandlerMixin {
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/OptionInstance;get()Ljava/lang/Object;", ordinal = 0)
     )
     private Object modifySensitivity(Object originalSensitivity) {
-        if (!AdsStateManager.isPlayerAiming()) {
+        float weight = AdsStateManager.weight(minecraft.getTimer().getGameTimeDeltaPartialTick(true));
+        if (weight == 0) {
             return originalSensitivity;
         }
 
@@ -42,7 +43,7 @@ public class MouseHandlerMixin {
 
         // Modify sensitivity when aiming
         if (originalSensitivity instanceof Double sensitivity) {
-            return sensitivity * RoaConfig.CLIENT.adsSensitivityMultiplier.get();
+            return sensitivity * (1 + weight * (RoaConfig.CLIENT.adsSensitivityMultiplier.get() - 1));
         }
 
         return originalSensitivity;

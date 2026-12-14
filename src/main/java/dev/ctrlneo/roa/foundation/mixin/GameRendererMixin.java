@@ -5,6 +5,7 @@ import com.llamalad7.mixinextras.injector.WrapWithCondition;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import dev.ctrlneo.roa.foundation.client.AdsStateManager;
+import dev.ctrlneo.roa.foundation.client.GunAnimationStateManager;
 import dev.ctrlneo.roa.foundation.data.components.GunStatsComponent;
 import dev.ctrlneo.roa.foundation.items.GunItem;
 import dev.ctrlneo.roa.foundation.utils.GunUtils;
@@ -76,16 +77,7 @@ public class GameRendererMixin {
             return true;
         }
 
-        // Use interpolated progress
-        float adsProgress = AdsStateManager.getAdsProgress(tickDelta);
-        if (adsProgress > 0.0f) {
-            return false;
-        }
-
-        if (!minecraft.player.isSprinting()) {
-            roa$gunBobView(poseStack, tickDelta);
-        }
-
+        roa$gunBobView(poseStack, tickDelta);
         return false;
     }
 
@@ -106,7 +98,7 @@ public class GameRendererMixin {
             return true;
         }
 
-        return AdsStateManager.getAdsProgress(tickDelta) <= 0.0f;
+        return AdsStateManager.weight(tickDelta) <= 0.0f;
     }
 
     @Unique
@@ -119,7 +111,8 @@ public class GameRendererMixin {
         float walkSpeed = -(player.walkDist + walkDistance * tickDelta);
         float bob = Mth.lerp(tickDelta, player.oBob, player.bob);
 
-        float bobIntensity = 0.25f;
+        float bobIntensity = .25f * (1 - AdsStateManager.weight(tickDelta))
+                * (1 - GunAnimationStateManager.sprintWeight(tickDelta));
 
         poseStack.translate(
                 Mth.sin(walkSpeed * (float) Math.PI) * bob * 0.5f * bobIntensity,

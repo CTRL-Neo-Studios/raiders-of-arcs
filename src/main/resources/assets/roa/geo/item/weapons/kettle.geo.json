@@ -843,6 +843,11 @@
 					]
 				},
 				{
+					"name": "roa_aim",
+					"parent": "weaponbody",
+					"pivot": [-6.01894, 11.70789, -4.11254]
+				},
+				{
 					"name": "rightArm",
 					"parent": "weaponbody",
 					"pivot": [-5.5, 6, 6.5],

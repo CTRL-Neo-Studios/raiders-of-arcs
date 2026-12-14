@@ -14,6 +14,12 @@ public class RoaConfig {
         public final ModConfigSpec.BooleanValue toggleAds;
         public final ModConfigSpec.DoubleValue cameraMotion;
 
+        public final ModConfigSpec.DoubleValue aimBlendScale;
+        public final ModConfigSpec.DoubleValue sprintBlendSeconds;
+        public final ModConfigSpec.DoubleValue actionBlendSeconds;
+        public final ModConfigSpec.DoubleValue itemKick;
+        public final ModConfigSpec.DoubleValue kickRiseSeconds;
+
         // Aiming
         public final ModConfigSpec.DoubleValue adsFovMultiplier;
         public final ModConfigSpec.DoubleValue adsSensitivityMultiplier;
@@ -39,6 +45,19 @@ public class RoaConfig {
                     .comment("First-person animation camera motion. Set to 0 to disable.")
                     .defineInRange("cameraMotion", 1.0, 0.0, 1.0);
 
+            builder.pop();
+
+            builder.push("animation");
+            aimBlendScale = builder.comment("Multiplier on the item ADS time. Higher gives a softer blend.")
+                    .defineInRange("aimBlendScale", 1.0, 0.25, 3.0);
+            sprintBlendSeconds = builder.comment("Seconds for sprint pose to reach 98% of the target.")
+                    .defineInRange("sprintBlendSeconds", 0.22, 0.05, 0.8);
+            actionBlendSeconds = builder.comment("Crossfade at draw exit and reload boundaries. Zero disables.")
+                    .defineInRange("actionBlendSeconds", 0.10, 0.0, 0.2);
+            itemKick = builder.comment("Visual first-person item kick strength. Zero disables.")
+                    .defineInRange("itemKick", 1.0, 0.0, 2.0);
+            kickRiseSeconds = builder.comment("Seconds for camera recoil to reach its peak.")
+                    .defineInRange("kickRiseSeconds", 0.055, 0.015, 0.15);
             builder.pop();
 
             builder.push("aiming");

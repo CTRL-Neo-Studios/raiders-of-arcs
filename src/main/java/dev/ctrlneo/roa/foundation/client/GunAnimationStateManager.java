@@ -1,10 +1,10 @@
 package dev.ctrlneo.roa.foundation.client;
 
-import net.minecraft.util.Mth;
+import dev.ctrlneo.ctrlmotion.api.PoseBlend;
 
 /** Local inputs only. The AzureLib animator owns each held item's clocks. */
 public final class GunAnimationStateManager {
-    private static float sprint, previousSprint;
+    private static final PoseBlend sprint = new PoseBlend();
     private static long drawId, drawTick;
 
     private GunAnimationStateManager() {}
@@ -15,13 +15,12 @@ public final class GunAnimationStateManager {
         drawTick = tick;
     }
 
-    public static void tick(boolean sprinting) {
-        previousSprint = sprint;
-        sprint = Mth.approach(sprint, sprinting ? 1f : 0f, .25f);
+    public static void tick(boolean sprinting, double durationSeconds) {
+        sprint.advance(1, sprinting, durationSeconds);
     }
 
     public static float sprintWeight(float partialTick) {
-        return AdsStateManager.smoothstep(Mth.lerp(partialTick, previousSprint, sprint));
+        return sprint.sample(partialTick);
     }
 
     public static long drawId() {
@@ -33,6 +32,6 @@ public final class GunAnimationStateManager {
     }
 
     public static void reset() {
-        sprint = previousSprint = 0;
+        sprint.reset();
     }
 }
