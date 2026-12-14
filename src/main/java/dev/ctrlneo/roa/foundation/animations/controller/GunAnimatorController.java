@@ -5,20 +5,19 @@ import mod.azure.azurelib.common.animation.play_behavior.AzPlayBehaviors;
 
 /** Immutable action definitions shared by stacks. All playback state lives on the client. */
 public class GunAnimatorController {
-    private final AnimationState FIRE, AIM_FIRE, RELOAD;
+    private final AnimationState FIRE, RELOAD;
 
     public GunAnimatorController() {
         AnimationDurations durations = getAnimationDurations();
         FIRE = new AnimationState("FIRE", "weapon.fire", AzPlayBehaviors.PLAY_ONCE, durations.fireSeconds);
-        AIM_FIRE = new AnimationState("AIM_FIRE", "weapon.aim_fire", AzPlayBehaviors.PLAY_ONCE, durations.aimFireSeconds);
         RELOAD = new AnimationState("RELOAD", "weapon.reload", AzPlayBehaviors.HOLD_ON_LAST_FRAME, durations.reloadSeconds);
     }
 
     /**
      * Get the FIRE state for triggering fire animation.
      */
-    public AnimationState getFireState(boolean isAiming) {
-        return isAiming ? AIM_FIRE : FIRE;
+    public AnimationState getFireState() {
+        return FIRE;
     }
     
     /**
@@ -59,7 +58,6 @@ public class GunAnimatorController {
     protected AnimationDurations getAnimationDurations() {
         return new AnimationDurations(
             0.5f,  // fire: 0.5 seconds
-            0.5f,  // aimFire: 0.5 seconds
             5.0f,  // reload: 5 seconds
             0.5f   // unholster: 0.5 seconds
         );
@@ -70,20 +68,17 @@ public class GunAnimatorController {
      */
     protected static class AnimationDurations {
         public final float fireSeconds;
-        public final float aimFireSeconds;
         public final float reloadSeconds;
         public final float unholsterSeconds;
         
         /**
          * Create animation durations.
          * @param fireSeconds Duration of fire animation in seconds
-         * @param aimFireSeconds Duration of aim-fire animation in seconds
          * @param reloadSeconds Duration of reload animation in seconds
          * @param unholsterSeconds Duration of unholster animation in seconds
          */
-        public AnimationDurations(float fireSeconds, float aimFireSeconds, float reloadSeconds, float unholsterSeconds) {
+        public AnimationDurations(float fireSeconds, float reloadSeconds, float unholsterSeconds) {
             this.fireSeconds = fireSeconds;
-            this.aimFireSeconds = aimFireSeconds;
             this.reloadSeconds = reloadSeconds;
             this.unholsterSeconds = unholsterSeconds;
         }

@@ -19,7 +19,10 @@ public class RoaConfig {
         public final ModConfigSpec.DoubleValue actionBlendSeconds;
         public final ModConfigSpec.DoubleValue handFitStrength;
         public final ModConfigSpec.DoubleValue itemKick;
+        public final ModConfigSpec.DoubleValue itemKickRiseSeconds;
+        public final ModConfigSpec.DoubleValue itemKickReturnSeconds;
         public final ModConfigSpec.DoubleValue kickRiseSeconds;
+        public final ModConfigSpec.DoubleValue kickReturnSeconds;
 
         // Aiming
         public final ModConfigSpec.DoubleValue adsFovMultiplier;
@@ -59,8 +62,14 @@ public class RoaConfig {
                     .defineInRange("actionBlendSeconds", 0.10, 0.0, 0.2);
             itemKick = builder.comment("Visual first-person item kick strength. Zero disables.")
                     .defineInRange("itemKick", 1.0, 0.0, 2.0);
+            itemKickRiseSeconds = builder.comment("Seconds for the item to reach peak displacement.")
+                    .defineInRange("itemKickRiseSeconds", 0.055, 0.015, 0.15);
+            itemKickReturnSeconds = builder.comment("Seconds from peak item kick through the settling motion.")
+                    .defineInRange("itemKickReturnSeconds", 0.24, 0.08, 0.6);
             kickRiseSeconds = builder.comment("Seconds for camera recoil to reach its peak.")
                     .defineInRange("kickRiseSeconds", 0.055, 0.015, 0.15);
+            kickReturnSeconds = builder.comment("Seconds from peak camera kick to rest.")
+                    .defineInRange("kickReturnSeconds", 0.60, 0.1, 1.2);
             builder.pop();
 
             builder.push("aiming");

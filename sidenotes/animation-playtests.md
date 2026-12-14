@@ -8,6 +8,8 @@ With the sorted resource loaded through F3+T, the intermediate poses were visibl
 
 ## Transition jitter
 
+After F3+T, AzureLib 3.2.11 can keep named animation queues bound to the previous model's bones. The headless model swap test reproduced a 59.71° pose where the expected blend was 55°. CtrlMotion now drops those queues on model replacement and samples the refreshed clips. The packaged client checks the same controllers at idle, full sprint and half sprint before and after reloading resources for both rigs.
+
 AzureLib 3.2.11 supplies frame duration to the item animator where the pose blend needs the current fraction of a game tick. At steady frame rates this made the item hold nearly the same blend weight between ticks, even as FOV changed. The model renderer now samples the same clock as FOV.
 
 The headless checks cover fractional samples, input reversals, layer masks, reload fade, kick curves and socket centering. In the next live session, compare 30 and 120 FPS. Reverse sprint into aim, reload during an aim blend and switch slots during camera recovery. Watch for a jump at each handoff. Check mouse movement during recovery and compare a second player's view.
@@ -31,6 +33,8 @@ The standalone CtrlMotion test uses a moving parent, a rotated socket, a nonzero
 The packaged client runs Kettle and Rattler through the left and right item display transforms before and after F3+T. It compares pose and normal matrices at 20 camera orientations with zero, partial and full aim, both with and without an optic. It also checks which item display contexts enable animation. The server round-trips the optic component and reads legacy four-slot data. The two-client script gives the second Kettle a vanilla spyglass with a test binding. Both clients must see the bare and equipped stacks. The spyglass is a data fixture only.
 
 ## Feedback to retain
+
+[Kettle and Rattler material comparison](texture-comparison.png) shows the original textures on the left and the weathered versions on the right. This offline model preview uses a fixed light. Compare the wear in bright and dim Minecraft lighting as well.
 
 - Friends can interrupt the old hand-authored transitions fast enough to expose rigid or stuck poses. Collect the input order and whether the player uses hold or toggle when it happens again.
 - The animation workflow should stay usable for one person making several models. Repeating every transition by hand makes small pose revisions expensive.

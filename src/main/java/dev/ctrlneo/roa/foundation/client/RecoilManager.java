@@ -30,8 +30,10 @@ public final class RecoilManager {
         owner = player;
         float fraction = mc.getTimer().getGameTimeDeltaPartialTick(true);
         float scale = 70f / mc.options.fov().get() * (1 - .5f * AdsStateManager.weight(fraction));
-        track.add((double) player.tickCount + fraction,
-                RoaConfig.CLIENT.kickRiseSeconds.get() * 20, pitch * scale, yaw * scale);
+        var config = RoaConfig.CLIENT;
+        var timing = new ImpulseTrack.Timing(config.kickRiseSeconds.get() * 20, config.kickReturnSeconds.get() * 20,
+                config.itemKickRiseSeconds.get() * 20, config.itemKickReturnSeconds.get() * 20);
+        track.add((double) player.tickCount + fraction, timing, pitch * scale, yaw * scale);
     }
 
     @SubscribeEvent

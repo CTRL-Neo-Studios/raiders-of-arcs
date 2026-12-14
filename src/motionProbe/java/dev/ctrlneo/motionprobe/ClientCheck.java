@@ -2,6 +2,7 @@ package dev.ctrlneo.motionprobe;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.ctrlneo.ctrlmotion.api.SocketBinding;
+import dev.ctrlneo.ctrlmotion.api.client.AnimationLayer;
 import dev.ctrlneo.ctrlmotion.api.client.MotionItemRenderer;
 import dev.ctrlneo.roa.foundation.RoaDataComponents;
 import dev.ctrlneo.roa.foundation.animations.animators.GunAzItemAnimator;
@@ -33,13 +34,17 @@ import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 /** Run after the initial loading overlay and again after a full resource reload. */
 @EventBusSubscriber(modid = "motionprobe", value = Dist.CLIENT)
 public final class ClientCheck {
     private static CompletableFuture<Void> reload;
+    private static final Map<String, BlendProbe> held = new HashMap<>();
     private static boolean finished;
     private static float pitch, yaw, roll;
 
@@ -94,7 +99,7 @@ public final class ClientCheck {
         }
     }
 
-    private static void verify(String name, boolean sockets) {
+    private static void verify(String name, boolean kettle) {
         var item = BuiltInRegistries.ITEM.getOptional(id(name)).orElseThrow();
         var renderer = Objects.requireNonNull(AzItemRendererRegistry.getOrNull(item), name + " renderer");
         for (var display : ItemDisplayContext.values()) {
@@ -104,21 +109,57 @@ public final class ClientCheck {
         var model = Objects.requireNonNull(AzBakedModelCache.getInstance()
                 .getNullable(id("geo/item/weapons/" + name + ".geo.json")), name + " model");
         Objects.requireNonNull(model.getBoneOrNull("transform"), name + " root");
-        if (sockets) {
-            Objects.requireNonNull(model.getBoneOrNull("roa_aim"), name + " aim socket");
-            Objects.requireNonNull(model.getBoneOrNull("roa_camera"), name + " camera track");
-        } else {
+        Objects.requireNonNull(model.getBoneOrNull("roa_camera"), name + " camera track");
+        Objects.requireNonNull(model.getBoneOrNull("roa_aim"), name + " aim socket");
+        if (!kettle) {
             checkRattlerHand(model, item.getDefaultInstance());
         }
         for (boolean left : new boolean[]{false, true})
-            checkSockets(name, model, item.getDefaultInstance(), left, sockets);
+            checkSockets(name, model, item.getDefaultInstance(), left, kettle ? "weaponbody" : "parent");
         var animations = Objects.requireNonNull(AzBakedAnimationCache.getInstance()
                 .getNullable(id("animations/item/weapons/" + name + ".animation.json")), name + " animations");
-        for (String clip : new String[]{"weapon.idle", "weapon.aim", "weapon.fire", "weapon.aim_fire"})
+        for (String clip : new String[]{"weapon.idle", "weapon.aim", "weapon.fire", "weapon.sprinting"})
             Objects.requireNonNull(animations.getAnimation(clip), name + " " + clip);
-        if (sockets) {
-            for (String clip : new String[]{"weapon.unholster", "weapon.sprinting", "weapon.reload"})
+        if (kettle) {
+            for (String clip : new String[]{"weapon.unholster", "weapon.reload"})
                 Objects.requireNonNull(animations.getAnimation(clip), name + " " + clip);
+        }
+        held.computeIfAbsent(name, BlendProbe::new).check(model, kettle ? "weaponbody" : "parent");
+    }
+
+    // Keep the same controller queues alive across the real resource pack reload.
+    // Sampling at a fixed time isolates the layer weights from clip progression.
+    private static final class BlendProbe extends GunAzItemAnimator {
+        private final ItemStack stack;
+        private final AnimationLayer<ItemStack> idle, sprint;
+
+        BlendProbe(String name) {
+            super(name);
+            stack = BuiltInRegistries.ITEM.getOptional(id(name)).orElseThrow().getDefaultInstance();
+            getOrCreateContext(UUID.randomUUID(), stack);
+            idle = new AnimationLayer<>(this, getAnimationControllerContainer(), "idle");
+            sprint = new AnimationLayer<>(this, getAnimationControllerContainer(), "sprint");
+        }
+
+        @Override protected void preAnimationSetup(ItemStack stack, double time, float partialTick) {}
+        @Override public void setCustomAnimations(ItemStack stack, float partialTick) {}
+
+        void check(AzBakedModel model, String bone) {
+            var cache = context().boneCache();
+            if (cache.getTemplateModel() == model) throw new AssertionError("Expected a fresh model after reload");
+            cache.setActiveModel(model);
+            double rest = sample(bone, 0);
+            double full = sample(bone, 1);
+            double half = sample(bone, .5f);
+            if (!(Math.abs(full - rest) > .01 && Math.abs(half - (full + rest) / 2) < .001))
+                throw new AssertionError(bone + " sprint blend " + rest + " / " + half + " / " + full);
+        }
+
+        double sample(String bone, float weight) {
+            idle.loop(stack, "weapon.idle", 1);
+            sprint.loop(stack, "weapon.sprinting", weight);
+            animate(stack, 0, false);
+            return context().boneCache().getBakedModel().getBoneOrNull(bone).getRotZ();
         }
     }
 
@@ -155,14 +196,12 @@ public final class ClientCheck {
         }
     }
 
-    private static void checkSockets(String name, AzBakedModel model, ItemStack stack, boolean left, boolean hasPivot) {
+    private static void checkSockets(String name, AzBakedModel model, ItemStack stack, boolean left, String parent) {
         var rig = GunAzItemAnimator.defaultRig(name);
         model = model.deepCopy();
-        if (hasPivot) {
-            var animated = model.getBoneOrNull("weaponbody");
-            animated.updateRotation(.04f, .1f, .75f);
-            animated.updatePosition(3, 2.45f, 0);
-        }
+        var animated = model.getBoneOrNull(parent);
+        animated.updateRotation(.04f, .1f, .75f);
+        animated.updatePosition(3, 2.45f, 0);
         var poses = new PoseStack();
         poses.translate(left ? -.56 : .56, -.52, -.72);
         var view = left ? ItemDisplayContext.FIRST_PERSON_LEFT_HAND : ItemDisplayContext.FIRST_PERSON_RIGHT_HAND;
@@ -174,21 +213,19 @@ public final class ClientCheck {
         boolean fitted = AimSockets.fit(poses, model, rig, stack, 1);
         var base = new Matrix4f(poses.last().pose());
         poses.popPose();
-        if (fitted != hasPivot || (!hasPivot && !original.equals(base))) throw new AssertionError(name + " fallback");
+        if (!fitted) throw new AssertionError(name + " missing pivot");
         var parts = ServerCheck.attachments();
         stack.set(RoaDataComponents.GUN_ATTACHMENTS.get(), parts);
         checkTurns(name, model, stack, original);
-        if (!hasPivot) {
-            if (AimSockets.fit(poses, model, rig, stack, 1) || !original.equals(poses.last().pose()))
-                throw new AssertionError("Unresolved optic moved the authored pose");
-            return;
-        }
+        var absent = AzBakedModel.getDefault();
+        if (AimSockets.fit(poses, absent, rig, stack, 1) || !original.equals(poses.last().pose()))
+            throw new AssertionError("Unresolved optic moved the authored pose");
 
         var pivot = model.getBoneOrNull("roa_aim");
         poses.pushPose();
         poses.last().pose().set(base);
         RenderUtils.prepMatrixForBone(poses, model.getBoneOrNull(rig.root()));
-        RenderUtils.prepMatrixForBone(poses, model.getBoneOrNull("weaponbody"));
+        RenderUtils.prepMatrixForBone(poses, model.getBoneOrNull(parent));
         RenderUtils.translateToPivotPoint(poses, pivot);
         if (Math.hypot(poses.last().pose().m30(), poses.last().pose().m31()) > 1e-5)
             throw new AssertionError("Animated pivot missed screen center");

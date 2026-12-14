@@ -54,13 +54,13 @@ public class RoaItems {
             .register();
 
     public static final DeferredItem<GunItem> RATTLER = GunRegistryHelper.gun("rattler")
-            .ammo(AmmoType.MEDIUM, 10)
+            .ammo(AmmoType.MEDIUM, 12)
             .fireModes(GunFireMode.AUTOMATIC_FIRE, GunFireMode.SINGLE_FIRE)
             .startsEmpty()
             .gunRenderer()
             .stats(3f, 1.6f, 2f, 0.9f, 400, 56, 0.6f, 0.15f, 0.1f, 0.8f)  // Removed reloadSpeed - now in .reloadSequential()
             .animatorController(new RattlerGunAnimatorController())
-            .reloadSequential(2, 0.5f)
+            .reloadSequential(4, 0.7f)
             .levelConfig(GunLevelConfig.builder()
                     .maxLevel(4)
                     .level(2, LevelModifiers.builder()

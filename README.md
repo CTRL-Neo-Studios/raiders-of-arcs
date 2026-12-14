@@ -52,9 +52,16 @@ Start the updated client once to generate the **[animation]** section of `config
 | `actionBlendSeconds` | 0.10 | 0–0.2 | Crossfade at draw exit, reload entrance and reload exit |
 | `handFitStrength` | 1.0 | 0–1 | Influence of hand targets in first person. Zero restores the authored arm tracks. |
 | `itemKick` | 1.0 | 0–2 | Strength of the first-person model impulse |
+| `itemKickRiseSeconds` | 0.055 | 0.015–0.15 | Seconds to peak model displacement |
+| `itemKickReturnSeconds` | 0.24 | 0.08–0.6 | Seconds from peak through the small rebound to rest |
 | `kickRiseSeconds` | 0.055 | 0.015–0.15 | Seconds for the camera impulse to peak |
+| `kickReturnSeconds` | 0.60 | 0.1–1.2 | Seconds for the camera to settle after the peak |
 
 For a softer feel, try 1.25 for aim, 0.28 seconds for sprint and 0.14 seconds for actions. Set `itemKick` to zero to isolate camera recovery. The separate `accessibility.cameraMotion` control scales the authored camera track.
+
+Both hip and aimed playback use `weapon.fire`. The layer reads only `trigger` and `blowback_slider`. The current pose and procedural impulse supply the rest of the motion. Existing `weapon.aim_fire` clips remain available for authoring reference. New models can omit them. Edit the actual clip length in Blockbench for detail timing. The Java duration metadata does not retime the animation.
+
+The per-item pitch and yaw amplitudes come from the third and fourth arguments of `.stats(...)` in [RoaItems.java](src/main/java/dev/ctrlneo/roa/foundation/RoaItems.java). They affect player look and also feed the model impulse. Use `itemKick` for visual-only strength changes. [RecoilManager](src/main/java/dev/ctrlneo/roa/foundation/client/RecoilManager.java) samples the timing settings when each event arrives.
 
 ### Hand targets and IK
 

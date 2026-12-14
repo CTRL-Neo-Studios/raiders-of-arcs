@@ -6,30 +6,46 @@ import java.util.List;
 /** Per-view impulses sampled in absolute game ticks. The host applies the result. */
 public final class ImpulseTrack {
     public record Sample(float cameraPitch, float cameraYaw, float itemPitch, float itemYaw) {}
-    private record Kick(double start, double rise, float pitch, float yaw) {}
+    public record Timing(double cameraRise, double cameraReturn, double itemRise, double itemReturn) {
+        public Timing {
+            if (!(cameraRise > 0 && cameraReturn > 0 && itemRise > 0 && itemReturn > 0)
+                    || !Double.isFinite(cameraRise + cameraReturn + itemRise + itemReturn))
+                throw new IllegalArgumentException("Impulse durations must be finite and positive");
+        }
+    }
+    private record Kick(double start, Timing timing, float pitch, float yaw) {}
     private final List<Kick> kicks = new ArrayList<>();
     private int firstVisibleKick;
 
     public void add(double time, double riseTicks, float pitch, float yaw) {
-        if (!(riseTicks > 0) || !Double.isFinite(riseTicks)) throw new IllegalArgumentException("Invalid rise time");
-        kicks.add(new Kick(time, riseTicks, pitch, yaw));
+        add(time, new Timing(riseTicks, 12, 1, 7), pitch, yaw);
     }
 
-    // Smooth attack followed by the existing twelve-tick recovery. Sampling
-    // absolute game time avoids frame-rate-dependent accumulation and pause drift.
+    public void add(double time, Timing timing, float pitch, float yaw) {
+        kicks.add(new Kick(time, java.util.Objects.requireNonNull(timing), pitch, yaw));
+    }
+
     static double cameraCurve(double age, double rise) {
-        if (age <= 0 || age >= rise + 12) return 0;
-        if (age < rise) {
-            double t = age / rise;
-            return t * t * (3 - 2 * t);
-        }
-        double t = (age - rise) / 12;
+        return cameraCurve(age, rise, 12);
+    }
+
+    private static double smooth(double t) {
+        return t * t * (3 - 2 * t);
+    }
+
+    static double cameraCurve(double age, double rise, double recovery) {
+        if (age <= 0 || age >= rise + recovery) return 0;
+        if (age < rise) return smooth(age / rise);
+        double t = (age - rise) / recovery;
         return 1 - t * t * t * (10 + t * (-15 + 6 * t));
     }
 
-    static double itemCurve(double age) {
-        if (age <= 0 || age >= 8) return 0;
-        return 2.25 * Math.exp(-1.1 * age) * Math.sin(1.45 * age);
+    // Fast initial push, a wider peak and one small undershoot before rest.
+    static double itemCurve(double age, double rise, double recovery) {
+        if (age <= 0 || age >= rise + recovery) return 0;
+        if (age < rise) return smooth(age / rise);
+        double t = (age - rise) / recovery;
+        return t < .62 ? 1 - 1.09 * smooth(t / .62) : -.09 * (1 - smooth((t - .62) / .38));
     }
 
     /** Sample in chronological order, discarding completed impulses. */
@@ -39,13 +55,15 @@ public final class ImpulseTrack {
         for (int i = kicks.size() - 1; i >= 0; --i) {
             Kick kick = kicks.get(i);
             double age = time - kick.start;
-            if (age >= kick.rise + 12) {
+            Timing timing = kick.timing;
+            if (age >= timing.cameraRise + timing.cameraReturn
+                    && (i < firstVisibleKick || age >= timing.itemRise + timing.itemReturn)) {
                 kicks.remove(i);
                 if (i < firstVisibleKick) firstVisibleKick--;
                 continue;
             }
-            double camera = cameraCurve(age, kick.rise);
-            double item = i < firstVisibleKick ? 0 : itemCurve(age) * itemStrength;
+            double camera = cameraCurve(age, timing.cameraRise, timing.cameraReturn);
+            double item = i < firstVisibleKick ? 0 : itemCurve(age, timing.itemRise, timing.itemReturn) * itemStrength;
             pitch -= kick.pitch * camera;
             yaw += kick.yaw * camera;
             itemPitch += kick.pitch * item;

@@ -9,7 +9,6 @@ import dev.ctrlneo.roa.foundation.data.structures.GunFireMode;
 import dev.ctrlneo.roa.foundation.data.structures.GunLevelConfig;
 import dev.ctrlneo.roa.foundation.data.structures.ReloadType;
 import dev.ctrlneo.roa.foundation.entity.BulletEntity;
-import dev.ctrlneo.roa.foundation.network.packets.AimDownSightsPacket;
 import dev.ctrlneo.roa.foundation.network.packets.ApplyRecoilPacket;
 import dev.ctrlneo.roa.foundation.utils.GunHelper;
 import dev.ctrlneo.roa.foundation.utils.GunUtils;
@@ -19,7 +18,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -142,9 +140,7 @@ public class GunItem extends Item {
         // Fire the gun!
         fireProjectile(level, player, stack, stats);
 
-        InteractionHand hand = player.getMainHandItem() == stack ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
-        boolean isAiming = AimDownSightsPacket.isAiming(player, hand);
-        animatorController.getFireState(isAiming).getAnimationCommand()
+        animatorController.getFireState().getAnimationCommand()
                 .createAzureCommand("fire_controller").sendForItem(player, stack);
 
         // Update components

@@ -12,7 +12,7 @@ The [bundled animation library plan](animation-library.md) defines how to give t
 | Sprint | Client | Reversible damped blend, 0.22 seconds by default |
 | Aim | Client | Shares damped progress with FOV and sensitivity |
 | Draw | Local selection | Plays once and yields to movement and aim |
-| Fire | Server acceptance | First-person detail tracks only |
+| Fire | Server acceptance | One `weapon.fire` clip for hip and aim, restricted to detail tracks |
 | Reload | Synchronized item state | Blend into the first frame and release the last visible pose. Repeated sequences stay at full weight. |
 | Hand targets | Client pose modifiers | Fit each wrist after clip sampling. Draw and reload reduce the weight of both hands. |
 | Aim socket | First-person renderer | Tries an optic, an oriented host socket and then the positional pivot. Yields to reload. |
@@ -40,7 +40,7 @@ CtrlMotion maps the sequence duration onto the authored clip. If the clock moves
 
 ## Extended aim sockets
 
-The [authoring guide](../README.md#oriented-sockets-and-optics) describes the optional `roa:aim_socket` binding and the persisted optic slot. CtrlMotion handles pose and normal transforms. RoA chooses the binding from the current stack. Kettle keeps its positional fit by default. Rattler keeps its authored pose. The equipment menu and actual optic items belong to the gameplay roadmap.
+The [authoring guide](../README.md#oriented-sockets-and-optics) describes the optional `roa:aim_socket` binding and the persisted optic slot. CtrlMotion handles pose and normal transforms. RoA chooses the binding from the current stack. Kettle and Rattler both have a positional pivot. A rig without a pivot or binding keeps its authored pose. The equipment menu and actual optic items belong to the gameplay roadmap.
 
 ## Blockbench preview
 

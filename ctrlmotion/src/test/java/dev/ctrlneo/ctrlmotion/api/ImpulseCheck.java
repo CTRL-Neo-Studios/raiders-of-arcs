@@ -14,8 +14,8 @@ public final class ImpulseCheck {
                 last = value;
             }
         }
-        if (ImpulseTrack.itemCurve(0) != 0 || ImpulseTrack.itemCurve(.6) < .5
-                || ImpulseTrack.itemCurve(3) >= 0 || ImpulseTrack.itemCurve(8) != 0)
+        if (ImpulseTrack.itemCurve(0, 1, 5) != 0 || ImpulseTrack.itemCurve(1, 1, 5) != 1
+                || ImpulseTrack.itemCurve(4, 1, 5) >= 0 || ImpulseTrack.itemCurve(6, 1, 5) != 0)
             throw new AssertionError("Item kick and settle");
         var track = new ImpulseTrack();
         track.add(0, 1, 2, 1);
@@ -29,5 +29,12 @@ public final class ImpulseCheck {
             throw new AssertionError("Overlapping impulses");
         track.sample(13, 1);
         if (!track.isEmpty()) throw new AssertionError("Expired impulses");
+        track.add(14, new ImpulseTrack.Timing(1, 2, 2, 6), 1, 0);
+        if (track.sample(15, 1).cameraPitch() != -1 || track.sample(16, 1).itemPitch() != 1)
+            throw new AssertionError("Independent peaks");
+        var tail = track.sample(17, 1);
+        if (tail.itemPitch() <= 0 || tail.cameraPitch() != 0) throw new AssertionError("Item tail cut short");
+        track.sample(22, 1);
+        if (!track.isEmpty()) throw new AssertionError("Item tail did not expire");
     }
 }

@@ -102,7 +102,7 @@ public final class AnimationPlaybackCheck extends AzAnimator<String, String> {
             }
         }
 
-        for (var clip : List.of("weapon.idle", "weapon.aim", "weapon.fire", "weapon.aim_fire"))
+        for (var clip : List.of("weapon.idle", "weapon.aim", "weapon.fire", "weapon.sprinting"))
             Objects.requireNonNull(data.getAnimation(clip), name + " missing " + clip);
         boolean kettle = name.equals("kettle");
         var profile = new KettleGunAnimatorController();
@@ -130,7 +130,7 @@ public final class AnimationPlaybackCheck extends AzAnimator<String, String> {
             layers.draw("item", 1, (long) tick);
             if (i == 103 || i == 620)
                 controllers.getOrNull("fire_controller").run(AzDispatchSide.SERVER,
-                        AzSequence.create().play(i == 103 ? "weapon.aim_fire" : "weapon.fire").toAnimationSequence());
+                        AzSequence.create().play(profile.getFireState().getAnimationName()).toAnimationSequence());
             if (dispatched && kettle && i == 132) {
                 var phase = profile.getReloadState();
                 action.run(AzDispatchSide.SERVER, AzSequence.create()
@@ -213,6 +213,13 @@ public final class AnimationPlaybackCheck extends AzAnimator<String, String> {
         var active = GunStateComponent.DEFAULT.withReloading(true, 10, 0);
         for (int i = 0; i <= 180; i++) {
             tick = i * .25;
+            // F3+T replaces the model on a cached animator. Exercise an active
+            // crossfade, synchronized action and return to locomotion.
+            if (i == 12 || i == 78 || i == 145) {
+                var cache = context().boneCache();
+                cache.setActiveModel(cache.getTemplateModel().deepCopy());
+                body = cache.getBakedModel().getBoneOrNull("root");
+            }
             layers.pose("item", i < 10 || i >= 75 ? 1 : 0, i < 10 || i >= 75 ? 0 : i < 20 ? .5f : 1, 1.5);
             if (i == 21) {
                 controllers.getOrNull("fire_controller").run(AzDispatchSide.SERVER,

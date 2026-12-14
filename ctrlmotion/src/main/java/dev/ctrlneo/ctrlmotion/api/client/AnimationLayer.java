@@ -7,6 +7,7 @@ import mod.azure.azurelib.common.animation.controller.AzBoneMask;
 import mod.azure.azurelib.common.animation.dispatch.AzDispatchSide;
 import mod.azure.azurelib.common.animation.dispatch.command.sequence.AzSequence;
 import mod.azure.azurelib.common.animation.play_behavior.AzPlayBehaviors;
+import mod.azure.azurelib.common.model.AzBakedModel;
 
 /**
  * One AzureLib layer owned by one animator. Construct in evaluation order
@@ -15,6 +16,7 @@ import mod.azure.azurelib.common.animation.play_behavior.AzPlayBehaviors;
 public final class AnimationLayer<T> {
     private final AzAnimator<?, T> animator;
     private final AzAnimationController<T> controller;
+    private AzBakedModel boundModel;
     private long lastEvent;
     private boolean receivedEvent;
 
@@ -24,6 +26,15 @@ public final class AnimationLayer<T> {
         this.animator = animator;
         controller = AzAnimationController.builder(animator, id).setTransitionLength(0).build();
         controllers.add(controller);
+        animator.addUpdateHook((item, partialTick) -> {
+            // AzureLib 3.2.11 reuses per-name queues even after setActiveModel.
+            // A queued bone belongs to one model copy, including on server-dispatched layers.
+            var model = animator.context().boneCache().getBakedModel();
+            if (model != boundModel) {
+                controller.boneAnimationQueueCache().clear();
+                boundModel = model;
+            }
+        });
     }
 
     public void weight(double weight) {
@@ -54,7 +65,8 @@ public final class AnimationLayer<T> {
         double speed = animation.length() / duration;
         double sample = Math.clamp(elapsed * speed, 0, Math.nextDown(animation.length()));
         if (!receivedEvent || lastEvent != event || controller.stateMachine().isStopped()
-                || !clip.equals(sequenceStart())) {
+                || !clip.equals(sequenceStart()) || (controller.currentAnimation() != null
+                && controller.currentAnimation().animation() != animation)) {
             // AzureLib coalesces identical sequences unless the previous run has stopped.
             if (!controller.stateMachine().isStopped()) controller.stateMachine().stop();
             var sequence = AzSequence.create().then(clip, AzPlayBehaviors.HOLD_ON_LAST_FRAME,
@@ -83,7 +95,15 @@ public final class AnimationLayer<T> {
     /** Keep a running loop's phase when its weight goes to zero. Missing clips are optional. */
     public void loop(T item, String clip, float weight) {
         weight(weight);
-        if (weight > 0 && controller.currentAnimation() == null && animator.getAnimation(item, clip) != null) {
+        var playing = controller.currentAnimation();
+        if (playing == null && weight <= 0) return;
+        var animation = animator.getAnimation(item, clip);
+        if (playing != null && playing.animation() != animation) {
+            // A resource reload can replace the clip while keeping the animator alive.
+            controller.stateMachine().stop();
+            controller.setCurrentAnimation(null);
+        }
+        if (weight > 0 && controller.currentAnimation() == null && animation != null) {
             controller.run(AzDispatchSide.CLIENT, AzSequence.create().loop(clip).toAnimationSequence());
         }
     }
