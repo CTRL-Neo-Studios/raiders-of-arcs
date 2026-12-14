@@ -41,10 +41,13 @@ CtrlMotion maps the sequence duration onto the authored clip. If the clock moves
 
 The [authoring guide](../README.md#oriented-sockets-and-optics) describes the optional `roa:aim_socket` binding and the persisted optic slot. CtrlMotion handles pose and normal transforms. RoA chooses the binding from the current stack. Kettle keeps its positional fit by default. Rattler keeps its authored pose. The equipment menu and actual optic items belong to the gameplay roadmap.
 
-## Next changes
+## Blockbench preview
 
-1. **Prototype hand fitting on a second rig.** Start with a named hand target and a wrist offset. Test AzureLib's IK facilities on a segmented test arm before changing the existing single-piece Minecraft arms. Fade target influence to zero during authored hand motion. Keep the original arm tracks available for comparison.
-2. **Expand preview controls.** Add a continuous aim/sprint blend preview and a socket overlay. Compare frames at weights 0, 0.5 and 1 with the in-game render. Keep settings scoped to the open project and avoid writing preview changes into the model.
+The [RoA Preview panel](../README.md#roa-preview-panel) supports clip playback, continuous sprint and aim weights, socket axes, host and optic overrides and camera controls. All preview transforms are scoped to one draw. Kettle's frame-zero socket matrices were compared with AzureLib and CtrlMotion for all combinations of 0, 0.5 and 1 on both sliders, with positional and oriented bindings. The Node test keeps representative reference positions. Live input timing and action layers still need in-game review.
+
+## Next change
+
+**Prototype hand fitting on a second rig.** Start with a named hand target and a wrist offset. Test AzureLib's IK facilities on a segmented test arm before changing the existing single-piece Minecraft arms. Fade target influence to zero during authored hand motion. Keep the original arm tracks available for comparison.
 
 ## Checks to keep
 

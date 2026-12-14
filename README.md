@@ -76,7 +76,7 @@ The component accepts the following JSON. Only `bone` is required.
 
 Set `forward` and `up` in the animated bone's local AzureLib axes. They must be finite, nonzero and independent. At full aim, forward points into the screen and up sets roll. The view centers the point `pivot + eye_offset` at the original pivot depth. The offset is in bone-local model pixels (16 per block). For example, `[0, 1, 0]` centers a point one pixel above the pivot. No left-hand sign changes are needed in the data.
 
-The renderer tries the optic, the host's oriented binding, then the rig's positional pivot. Missing bones fall through to the next choice. With no usable socket, the animation plays as authored. Reload reduces the fit weight. Procedural motion runs after alignment. Blockbench currently previews the positional pivot. Check oriented bindings and live blends in Minecraft.
+The renderer tries the optic, the host's oriented binding, then the rig's positional pivot. Missing bones fall through to the next choice. With no usable socket, the animation plays as authored. Reload reduces the fit weight. Procedural motion runs after alignment. Use the [RoA Preview panel](#roa-preview-panel) to compare socket settings before testing in Minecraft.
 
 For a development test, use a vanilla stack as a stand-in for a future optic in a test world. This exercises the binding without registering new content or adding a menu.
 
@@ -98,15 +98,41 @@ See the [animation plan](plans/animation-system.md), [CtrlMotion migration and b
 
 Play or scrub the timeline. White corners mark the fixed frame. The amber plus signs move with the view so you can see the camera motion even against an empty background. Use **View → Toggle RoA Camera Motion** to compare with the level view and **View → Toggle RoA Frame Guides** to hide the guides.
 
+### RoA Preview panel
+
+In Animate mode, choose **View → Show RoA Preview Panel** (v1.4.1 or later). This starts the preview if needed and reveals the dockable panel, normally above **Bone** in the right sidebar. If you hid both sidebars, press **Ctrl+B** to bring them back.
+
+If an older pinned camera button shows guides without a panel, turn it off using that same button before reloading **RoA First Person View** in **File → Plugins**. Version 1.4.1 reconnects pinned actions on reload.
+
+- **Selected clip** follows Blockbench playback and scrubbing. `weapon.aim` and `weapon.aim_fire` use full aim alignment. Use this mode for editing individual clips, including reload.
+- **Blend layers** samples `weapon.idle`, then `weapon.sprinting`, then `weapon.aim` at the timeline time. Sprint and ADS each override only keyed channels. Drag either slider or click **Idle**, **Sprint** or **Aim** for a preset. The selected animation and keyframes stay unchanged. Missing clips are reported in the panel.
+- **Pivot** defaults to `roa_aim` for positional centering. Enable **Show socket axes** to see the gold pivot, white eye ring, red right, green up and blue forward directions. At full alignment the forward line can appear as a point. Reduce ADS to inspect it from an angle.
+- **Host socket** and **Optic override** let you choose groups under `transform` and enter the X, Y and Z components of `eye_offset` (model pixels), `forward` and `up`. Choose **None** to disable either binding. The status shows which binding resolved. Invalid axes and missing groups fall back in the [game's order](#oriented-sockets-and-optics).
+- **Camera & framing** adjusts the full-aim FOV multiplier, motion strength and guides. **Reset preview** restores the defaults and keeps the item JSON override.
+
+For a quick Kettle comparison, click **Aim**, enable **Show socket axes** and choose `roa_aim` under **Host socket**. Set the optic bone to the same group and its eye Y to 1. Move ADS from 100% to 50% to see the offset during the blend. Switch the optic back to **None** to compare the host.
+
+Settings live only in the open project session. Enter component values manually. The plugin does not read equipped items, add attachment geometry, or export preview settings. Check action timing, input transitions and procedural effects in Minecraft.
+
 ### Editing camera motion
 
 Select the **roa_camera** root group in the Outliner and keyframe its **Rotation** in degrees. X controls pitch, Y controls yaw, and Z controls roll. Keep it separate from the item hierarchy. Match the first and last poses of looping clips. When exporting geometry, keep **Export Empty Groups** enabled so the camera bone survives export.
 
 On desktop, opening the preview for `geo/item/weapons/<name>.bbmodel` reads `models/item/<name>.json` under the same namespace. Toggle the preview off and on after changing the item JSON. The fallback is the project's right-hand Display transform, then identity. **View → RoA First Person Settings** lets you pick another item JSON and adjust aim zoom and camera strength for this project until you close it.
 
-The preview uses a 16:9 frame, the AzureLib renderer offset and a 70° vertical field of view. It previews the selected clip and approximates aim zoom with a default multiplier of 0.8. Use Minecraft to judge live input blending.
+The preview uses a 16:9 frame, the AzureLib renderer offset and a 70° vertical field of view. The default aim multiplier of 0.8 blends with ADS for a 56° field of view at full weight.
 
 In game, the first-person camera uses the most recently rendered AzureLib pose, one frame behind the item. Minecraft adds its own movement and equip motion. Set **accessibility.cameraMotion** in the client config to a value from 0 (off) to 1 (full motion). The frame guides only appear in Blockbench.
+
+### Testing the preview
+
+From the repository root, use Node 20+ and PowerShell to run the DOM and Three.js regression tests. These dependencies are for tests only.
+
+```powershell
+npm install --prefix build/preview-test --no-save --ignore-scripts three@0.129.0 jsdom@26.1.0
+$env:NODE_PATH = (Resolve-Path build/preview-test/node_modules).Path
+node tools/blockbench/preview.test.cjs
+```
 
 ## Credits
 Inspiration:
