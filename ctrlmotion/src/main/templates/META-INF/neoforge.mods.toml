@@ -1,0 +1,28 @@
+modLoader = "javafml"
+loaderVersion = "${loader_range}"
+license = "${license}"
+
+[[mods]]
+modId = "ctrlmotion"
+version = "${library_version}"
+displayName = "CtrlMotion"
+description = "Animation layers, pose blending, sockets and camera motion for AzureLib."
+
+[[dependencies.ctrlmotion]]
+modId = "minecraft"
+type = "required"
+versionRange = "[1.21.1,1.21.2)"
+side = "BOTH"
+
+[[dependencies.ctrlmotion]]
+modId = "neoforge"
+type = "required"
+versionRange = "[${neo_version},21.2)"
+side = "BOTH"
+
+[[dependencies.ctrlmotion]]
+modId = "azurelib"
+type = "required"
+versionRange = "[${azurelib_version},4)"
+ordering = "AFTER"
+side = "BOTH"

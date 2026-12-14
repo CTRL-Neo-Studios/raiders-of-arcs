@@ -1,0 +1,94 @@
+plugins {
+    id 'java-library'
+    id 'maven-publish'
+    id 'net.neoforged.moddev'
+}
+
+group = 'dev.ctrlneo'
+version = ctrlmotion_version
+base.archivesName = "ctrlmotion-neoforge-${minecraft_version}"
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
+    withSourcesJar()
+}
+
+repositories {
+    maven { url = 'https://maven.azuredoom.com/mods' }
+}
+
+neoForge {
+    version = project.neo_version
+    parchment {
+        mappingsVersion = project.parchment_mappings_version
+        minecraftVersion = project.parchment_minecraft_version
+    }
+    mods {
+        ctrlmotion { sourceSet(sourceSets.main) }
+    }
+}
+
+dependencies {
+    api "mod.azure.azurelib:azurelib-neo-${minecraft_version}:${azurelib_version}"
+}
+
+// JarJar uses the selected Gradle variant's capability for a project dependency.
+[configurations.apiElements, configurations.runtimeElements].each {
+    it.outgoing.capability("${project.group}:${base.archivesName.get()}:${project.version}")
+}
+
+def generateModMetadata = tasks.register('generateModMetadata', ProcessResources) {
+    def props = [library_version: project.version, azurelib_version: azurelib_version,
+                 loader_range: loader_version_range, neo_version: neo_version, license: mod_license]
+    inputs.properties(props)
+    expand(props)
+    from 'src/main/templates'
+    into layout.buildDirectory.dir('generated/sources/modMetadata')
+}
+sourceSets.main.resources.srcDir generateModMetadata
+neoForge.ideSyncTask generateModMetadata
+
+tasks.named('jar') {
+    manifest.attributes('Automatic-Module-Name': 'dev.ctrlneo.ctrlmotion')
+}
+
+sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
+sourceSets.test.runtimeClasspath += sourceSets.main.runtimeClasspath
+def checkMotion = tasks.register('checkMotion', JavaExec) {
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'dev.ctrlneo.ctrlmotion.ScannerCheck'
+}
+
+def checkIsolation = tasks.register('checkIsolation') {
+    def artifact = tasks.named('jar', Jar).flatMap { it.archiveFile }
+    inputs.file(artifact)
+    doLast {
+        new java.util.zip.ZipFile(artifact.get().asFile).withCloseable { zip ->
+            zip.entries().each { entry ->
+                if (entry.name.startsWith('assets/roa/') || entry.name.startsWith('data/roa/'))
+                    throw new GradleException("Host resource in CtrlMotion: ${entry.name}")
+                if (entry.name.endsWith('.class')) {
+                    def data = zip.getInputStream(entry).getText('ISO-8859-1')
+                    if (data.contains('dev/ctrlneo/roa/') || data.contains('dev.ctrlneo.roa.'))
+                        throw new GradleException("Host dependency in CtrlMotion: ${entry.name}")
+                }
+            }
+        }
+    }
+}
+tasks.named('check') { dependsOn checkMotion, checkIsolation }
+
+publishing {
+    publications {
+        ctrlmotion(MavenPublication) {
+            from components.java
+            artifactId = base.archivesName.get()
+        }
+    }
+    repositories {
+        maven {
+            name = 'staging'
+            url = layout.buildDirectory.dir('staging')
+        }
+    }
+}
