@@ -86,6 +86,28 @@ For continuous motion, read `GunAnimationStateManager.frame()` and look up `fram
 
 Markers are cosmetic. RoA sends no extra packets and plays no sound or particle effect by default. If a frame skips several markers, each callback receives the same finished pose for that frame. See [CtrlMotion marker sampling](plans/animation-library.md#marker-sampling) for the playback rules.
 
+### Inspecting animation playback
+
+Hold a registered item in first person and enter `/ctrlmotion` to toggle the local inspector. It starts off. No server permissions or packets are required.
+
+| Command | Result |
+| --- | --- |
+| `/ctrlmotion layers` | Show the frame, tick, pose weights, FOV multiplier, camera rotation, impulses, most recent cue and each layer's actual clip, weight, status and local time in seconds. |
+| `/ctrlmotion sockets` | Show socket names, bones and model-space coordinates in pixels. An unavailable transform can mean a missing or collapsed bone. |
+| `/ctrlmotion freeze` | Hold the inspector on the last captured frame while the game continues playing. |
+| `/ctrlmotion back 10` or `/ctrlmotion next` | Step through the last 240 captured frames. The count defaults to one. |
+| `/ctrlmotion live` | Resume capture. |
+| `/ctrlmotion dump` | Write the inspected frame, masks, socket matrices and hand bindings to the client log at `logs/latest.log`. |
+| `/ctrlmotion off` | Hide the panel and discard the history. |
+
+An absent optional clip is allowed. A muted loop keeps advancing at zero weight. If a pack fails validation, the inspector displays the error while the previous profile stays active. Changing item, hiding the first-person rig or reloading resources clears the history. Disconnecting turns off capture.
+
+### First-person visual effects
+
+Kettle and Rattler bind the `action_start` marker on their fire layer to the `muzzle` socket. Move the empty `roa_muzzle` group in Blockbench to change the effect origin. Export the geometry after moving a group. Change the marker time or selected socket in **Sockets & markers**, then export the rig profile.
+
+The flash follows the animated pivot. A single smoke particle leaves that position in world space, subject to Minecraft's particle settings. Under `[accessibility]` in `roa-client.toml`, set `flashStrength` from 0 to 1 (default 0.85) or disable `firstPersonSmoke` independently. These effects are local to the owner's first-person view.
+
 ### Tuning the motion
 
 Start the updated client once to generate the **[animation]** section of `config/roa-client.toml` (under `run/` in development). Use matching builds on the server and client. The new `roa:shot_motion` payload replaces the separate recoil packet and AzureLib fire command.

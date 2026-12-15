@@ -69,6 +69,24 @@ public final class RigProfileCheck {
         check(timeline.sample(parse(json), List.of(first)));
         var frame = new MotionFrame<>(new MotionFrame.Time(1, 0, 0), "pose", MotionFrame.Rotation.ZERO, 1,
                 new ImpulseTrack.Sample(0, 0, 0, 0), Map.of("display", new SocketTransform(new org.joml.Matrix4f())), start);
+        var debug = new MotionDiagnostics<String>(2);
+        debug.capture(profile, frame, List.of());
+        debug.capture(profile, frame, List.of());
+        var next = new MotionFrame<>(new MotionFrame.Time(2, 1, 0), "next", frame.camera(), 1, frame.impulse());
+        var third = new MotionFrame<>(new MotionFrame.Time(3, 2, 0), "third", frame.camera(), 1, frame.impulse());
+        if (debug.size() != 1) throw new AssertionError("Repeated capture");
+        debug.capture(profile, next, List.of());
+        debug.step(10);
+        debug.capture(profile, third, List.of());
+        if (debug.selected().frame() != frame || debug.lastMarker() != debug.selected() || !debug.frozen())
+            throw new AssertionError("Frozen history changed");
+        debug.step(-1);
+        if (debug.selected().frame() != next || debug.lastMarker().frame() != frame) throw new AssertionError("Lost cue");
+        debug.resume();
+        debug.capture(profile, third, List.of());
+        if (debug.lastMarker() != null || debug.size() != 2) throw new AssertionError("Unbounded history");
+        debug.clear();
+        if (debug.selected() != null) throw new AssertionError("Stale snapshot");
         var bus = new MarkerBus<String, String>();
         var seen = new java.util.ArrayList<String>();
         try (var ignored = bus.subscribe(event -> {

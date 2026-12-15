@@ -120,6 +120,10 @@ public final class ClientCheck {
         Objects.requireNonNull(model.getBoneOrNull("transform"), name + " root");
         Objects.requireNonNull(model.getBoneOrNull("roa_camera"), name + " camera track");
         Objects.requireNonNull(model.getBoneOrNull("roa_aim"), name + " aim socket");
+        var sockets = dev.ctrlneo.ctrlmotion.api.client.AnimatedSockets.sample(model, profile.rig());
+        if (profile.markers().stream().noneMatch(m -> m.name().equals("action_start")
+                && "muzzle".equals(m.socket()) && sockets.containsKey(m.socket())))
+            throw new AssertionError(name + " failed to resolve the effect marker");
         if (!kettle) {
             checkRattlerHand(model, item.getDefaultInstance());
         }

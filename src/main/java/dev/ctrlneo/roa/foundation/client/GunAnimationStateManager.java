@@ -65,6 +65,7 @@ public final class GunAnimationStateManager {
                 off.state().viewAlias = null;
             }
         }
+        if (main != previous) AnimationDebug.reset();
         if (main != previous && previous != null) {
             RecoilManager.releaseItem();
             ItemCameraMotion.reset();
@@ -160,6 +161,7 @@ public final class GunAnimationStateManager {
     }
 
     static void clear() {
+        AnimationDebug.disable();
         sessions.clear();
         owner = null;
         main = off = null;

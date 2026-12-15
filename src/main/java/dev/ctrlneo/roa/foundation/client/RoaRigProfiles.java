@@ -25,6 +25,7 @@ import java.util.Set;
 @EventBusSubscriber(modid = Roa.MODID, value = Dist.CLIENT)
 public final class RoaRigProfiles {
     private static final RigRegistry REGISTRY = new RigRegistry();
+    private static final Map<ResourceLocation, String> errors = new HashMap<>();
     private static final Set<String> ROLES = Set.of("idle", "sprint", "aim", "draw", "fire", "reload");
     public static final RigProfile.Transition DAMPED = new RigProfile.Transition(null, RigProfile.Curve.LINEAR);
     public static final RigProfile.Transition FADE = new RigProfile.Transition(null, RigProfile.Curve.SMOOTHSTEP);
@@ -37,14 +38,24 @@ public final class RoaRigProfiles {
             REGISTRY.register(defaults(definition(entry.mainItem.getId().getPath())));
         }
         var profiles = new RigResources(REGISTRY, RoaRigProfiles::validate,
-                (id, ex) -> LogUtils.getLogger().error("Keeping previous rig {} after profile error", id, ex));
+                (id, ex) -> {
+                    errors.put(id, ex.toString());
+                    LogUtils.getLogger().error("Keeping previous rig {} after profile error", id, ex);
+                });
         event.registerReloadListener((ResourceManagerReloadListener) resources -> {
+            errors.clear();
+            AnimationDebug.reset();
             profiles.onResourceManagerReload(resources);
             // The baked loop clock can reset even if the profile itself was unchanged.
             var selected = GunAnimationStateManager.selected();
-            if (selected != null) selected.state().markers.suspend();
+            if (selected != null) {
+                selected.state().markers.suspend();
+                selected.state().effects().clear();
+            }
         });
     }
+
+    static String error(ResourceLocation id) { return errors.get(id); }
 
     public static RigRegistry.Handle handle(String name) {
         return REGISTRY.require(Reference.of(name));

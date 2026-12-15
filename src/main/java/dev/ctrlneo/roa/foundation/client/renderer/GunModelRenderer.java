@@ -76,6 +76,7 @@ final class GunModelRenderer extends MotionItemRenderer {
                 poses.mulPose(Axis.YP.rotationDegrees(-yaw));
                 poses.mulPose(Axis.ZP.rotationDegrees(yaw * .85f));
             }
+            if (!rerender) main.state().effects().anchor(frame, poses.last().pose());
             super.renderRecursively(context, bone, rerender);
         } finally {
             poses.popPose();

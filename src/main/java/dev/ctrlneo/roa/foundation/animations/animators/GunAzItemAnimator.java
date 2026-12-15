@@ -1,6 +1,7 @@
 package dev.ctrlneo.roa.foundation.animations.animators;
 
 import dev.ctrlneo.ctrlmotion.api.MarkerTimeline;
+import dev.ctrlneo.ctrlmotion.api.MotionDiagnostics;
 import dev.ctrlneo.ctrlmotion.api.MotionFrame;
 import dev.ctrlneo.ctrlmotion.api.RigDefinition;
 import dev.ctrlneo.ctrlmotion.api.RigProfile;
@@ -68,6 +69,10 @@ public class GunAzItemAnimator extends AzItemAnimator {
         String camera = rig.sockets().get("camera");
         var model = context().boneCache().getBakedModel();
         return CameraTrack.sample(camera == null ? null : model.getBoneOrNull(camera), strength);
+    }
+
+    public List<MotionDiagnostics.Layer> inspect(ItemStack stack) {
+        return layers == null ? List.of() : layers.inspect(stack, profile);
     }
 
     public Map<String, SocketTransform> sockets() {

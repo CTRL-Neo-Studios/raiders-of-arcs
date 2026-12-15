@@ -1638,6 +1638,11 @@
 					]
 				},
 				{
+					"name": "roa_muzzle",
+					"parent": "gun_barrel",
+					"pivot": [-0.475, 6.225, -27.15]
+				},
+				{
 					"name": "tube_holder2",
 					"parent": "weapon",
 					"pivot": [-2.25034, 3.09182, 2.75],

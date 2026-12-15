@@ -14,6 +14,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
 
 /** Evaluate the selected pose before the world camera, FOV and hand passes read it. */
@@ -54,14 +55,25 @@ public final class ItemCameraMotion {
                 var animator = renderer.sample(player, stack, source.view(), time);
                 if (animator != null) {
                     var camera = animator.camera(RoaConfig.CLIENT.cameraMotion.get().floatValue());
-                    return new MotionFrame<>(time, new GunPlayback.Pose(aim, sprint, animator.reloadWeight()),
+                    var sample = new MotionFrame<>(time, new GunPlayback.Pose(aim, sprint, animator.reloadWeight()),
                             camera, zoom, impulse, animator.sockets(), animator.markers(state.markers));
+                    AnimationDebug.capture(sample, animator, stack);
+                    return sample;
                 }
             }
+            AnimationDebug.reset();
             state.markers.suspend();
             return new MotionFrame<>(time, new GunPlayback.Pose(aim, sprint, 0), MotionFrame.Rotation.ZERO, zoom, impulse);
         });
+        state.effects().update(frame);
         GunAnimationStateManager.markers.publish(source, frame);
+    }
+
+    @SubscribeEvent
+    public static void afterLevel(RenderLevelStageEvent event) {
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL) return;
+        var state = GunAnimationStateManager.current();
+        if (state != null) state.effects().world(event.getProjectionMatrix(), event.getModelViewMatrix());
     }
 
     @SubscribeEvent

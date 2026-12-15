@@ -13,6 +13,8 @@ public class RoaConfig {
         // Accessibility
         public final ModConfigSpec.BooleanValue toggleAds;
         public final ModConfigSpec.DoubleValue cameraMotion;
+        public final ModConfigSpec.DoubleValue flashStrength;
+        public final ModConfigSpec.BooleanValue firstPersonSmoke;
 
         public final ModConfigSpec.DoubleValue aimBlendScale;
         public final ModConfigSpec.DoubleValue sprintBlendSeconds;
@@ -39,6 +41,10 @@ public class RoaConfig {
 
         Client(ModConfigSpec.Builder builder) {
             builder.push("accessibility");
+            flashStrength = builder.comment("First-person flash opacity. Zero disables flashes.")
+                    .defineInRange("flashStrength", 0.85, 0.0, 1.0);
+            firstPersonSmoke = builder.comment("Allow local smoke particles from animation cues.")
+                    .define("firstPersonSmoke", true);
 
             toggleAds = builder
                     .comment("If true, ADS is toggled on/off with right-click.",

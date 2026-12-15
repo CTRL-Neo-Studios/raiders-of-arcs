@@ -72,6 +72,10 @@ public class GunItemRenderer extends AzItemRenderer {
         stack = GunAnimationStateManager.renderStack(stack, display);
         refresh(stack, display);
         super.renderByItem(stack, display, poses, buffers, light);
+        if (display.firstPerson()) {
+            var main = GunAnimationStateManager.mainView(stack, display);
+            if (main != null) main.state().effects().submit(buffers);
+        }
     }
 
     @Override

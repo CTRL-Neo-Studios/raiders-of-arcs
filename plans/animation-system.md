@@ -62,6 +62,12 @@ The [Blockbench hand preview](../README.md#previewing-hand-targets) implements o
 
 Before switching a playable model to segmented arms, check elbow direction and skin seams through the full range of poses. Compare action interruptions in Minecraft because the preview only approximates action weights.
 
+## Diagnostics and effects
+
+The local [playback inspector](../README.md#inspecting-animation-playback) records animation frames on demand. Reproduce a transition, freeze the history and inspect adjacent frames. The layers page shows running, muted and stopped clips. The sockets page reports the same model-space pivots that supply marker callbacks. A log dump includes full clip names, layer masks, matrices and hand bindings.
+
+The [visual effects roadmap](first-person-effects.md) starts with the owner’s first-person flash and smoke puff. Both now consume the existing marker output. Shell visuals are the next local effect. Public distribution of CtrlMotion remains a separate track.
+
 ## Checks to keep
 
 - Build both a freshly exported and a sorted file. Compare numeric values and verify every parsed duration is nonnegative.

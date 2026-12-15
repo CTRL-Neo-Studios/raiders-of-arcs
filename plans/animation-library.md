@@ -102,6 +102,12 @@ Each playback owns a [MarkerTimeline](../ctrlmotion/src/main/java/dev/ctrlneo/ct
 
 RoA supplies [example profiles and a client callback](../README.md#animated-sockets-and-markers). Its integration test sends a duplicate action notification and checks one callback with the owner's frame and socket, with no delivery to the observer.
 
+### Playback diagnostics
+
+[MotionDiagnostics](../ctrlmotion/src/main/java/dev/ctrlneo/ctrlmotion/api/MotionDiagnostics.java) stores a bounded history for one playback. The consumer chooses capacity and lifetime. Pass an immutable pose to `MotionFrame`, then capture that frame with the profile and each layer's `inspect(item, spec)` result. The layer clock and duration use ticks. The history ignores repeated frames and resets on profile replacement. Clear it on playback release or a resource rebake.
+
+`step(0)` freezes capture. Positive steps move toward older samples and negative steps move forward. `lastMarker()` searches back from the inspected sample. `resume()` continues capture without replaying events. Only the host registers commands and draws the [inspector](../README.md#inspecting-animation-playback). The library has no HUD or key bindings.
+
 ## Building and distributing
 
 **Development.** Each main source set is bound once in ModDevGradle runs. RoA uses a compile-only dependency plus an explicit test runtime dependency. This keeps a loose library JAR off the game classpath. The isolated bundle run disables both source bindings and stages the packaged RoA JAR in its own mods folder.

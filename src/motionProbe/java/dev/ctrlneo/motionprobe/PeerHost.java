@@ -102,7 +102,7 @@ final class PeerHost {
         if (owner != null) {
             var stack = owner.getMainHandItem();
             // Exercise the real payload without a gameplay action or changing inventory.
-            if (!sentMotion && !PeerRun.read("OwnerReady").isEmpty()) {
+            if (!sentMotion && !PeerRun.read("effectsReady").isEmpty()) {
                 var shot = new ShotMotionPacket(AzItemIdentity.peek(stack), 1, .75f, -.25f);
                 RoaPackets.sendToPlayer(owner, shot);
                 RoaPackets.sendToPlayer(owner, shot);

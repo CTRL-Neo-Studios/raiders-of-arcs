@@ -82,6 +82,9 @@ public final class ScannerCheck extends AzAnimator<String, String> {
         var layer = scanner.scan;
         var loop = layer.playhead("sweep");
         if (!loop.looping() || !loop.clip().equals("scan") || !loop.visible()) throw new AssertionError("Missing loop");
+        var layerInfo = layer.inspect("scanner", new dev.ctrlneo.ctrlmotion.api.RigProfile.Layer("scan", "scan", List.of(), false));
+        if (!layerInfo.state().equals("loop") || layerInfo.weight() != 1 || layerInfo.length() != 20)
+            throw new AssertionError("Incorrect layer diagnostics " + layerInfo);
         scanner.sample(0);
         if (layer.playhead("sweep").visible()) throw new AssertionError("Unmuted loop");
         layer.stop();

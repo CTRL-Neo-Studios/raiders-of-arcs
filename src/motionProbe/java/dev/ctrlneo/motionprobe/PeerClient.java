@@ -7,6 +7,7 @@ import dev.ctrlneo.roa.foundation.RoaDataComponents;
 import dev.ctrlneo.roa.foundation.RoaItems;
 import dev.ctrlneo.roa.foundation.RoaKeybinds;
 import dev.ctrlneo.roa.foundation.animations.animators.GunAzItemAnimator;
+import dev.ctrlneo.roa.foundation.client.AnimationDebug;
 import dev.ctrlneo.roa.foundation.client.GunAnimationStateManager;
 import dev.ctrlneo.roa.foundation.utils.GunUtils;
 import io.netty.channel.ChannelHandlerContext;
@@ -53,6 +54,7 @@ final class PeerClient {
     private static String last = "";
     private static PlaybackInstances.Instance<?> lastPlayback;
     private static int actionStarts;
+    private static boolean sawFlash, sawPuff, sawDebug;
     private static boolean sawCamera, sawZoom, sawImpulse, sawDetail;
     private static final long deadline = System.nanoTime() + 110_000_000_000L;
 
@@ -150,6 +152,7 @@ final class PeerClient {
                         || !event.source().holder().equals(mc.player.getUUID()))
                     poseError = "Marker delivered with wrong playback, frame or socket";
             });
+            if (OWNER) mc.getConnection().sendCommand("ctrlmotion layers");
             ready = true;
             PeerRun.signal(PeerRun.ROLE + "Ready", "yes");
         }
@@ -198,6 +201,8 @@ final class PeerClient {
             require(copies.size() == 2, "Expected two item identities: " + copies);
             require(actions.size() == 2 * (round + 1), "Missing action: " + actions);
             if (OWNER) {
+                require(sawDebug, "No matching inspector capture");
+                require(sawFlash && sawPuff, "Missing flash " + sawFlash + " or puff " + sawPuff);
                 require(sawCamera && sawZoom, "Missing camera or FOV sample");
                 require(sawImpulse && sawDetail, "Missing event impulse " + sawImpulse + " or detail " + sawDetail);
                 require(played.equals(actions), "Missing first-person playback: " + played + " vs " + actions);
@@ -256,6 +261,19 @@ final class PeerClient {
         var sample = GunAnimationStateManager.frame();
         if (OWNER && sample != null && !finished) {
             var stack = Minecraft.getInstance().player.getMainHandItem();
+            var active = GunAnimationStateManager.mainView(stack, Minecraft.getInstance().player.getMainArm() == HumanoidArm.RIGHT
+                    ? ItemDisplayContext.FIRST_PERSON_RIGHT_HAND : ItemDisplayContext.FIRST_PERSON_LEFT_HAND);
+            var debug = AnimationDebug.selected();
+            if (debug != null && debug.frame() == sample && debug.layers().size() == 6) sawDebug = true;
+            if (active != null) {
+                var effects = active.state().effects();
+                if (effects.smokeRequests() > 1) poseError = "Duplicate smoke";
+                if (!sawFlash && effects.flashFrames() > 0) {
+                    screenshot("first-person-flash");
+                    sawFlash = true;
+                }
+                sawPuff |= effects.smokeRequests() == 1;
+            }
             var animator = AzIdentifiableItemStackAnimatorCache.getInstance().getOrNull(stack, AzItemAnimatorView.FIRST_PERSON);
             if (!(animator instanceof GunAzItemAnimator gun) || !gun.sampledAt(sample.time())) {
                 poseError = "Hand pose did not use the active frame";
@@ -283,6 +301,10 @@ final class PeerClient {
         };
         if (name == null) return;
         captured = frame;
+        screenshot(name);
+    }
+
+    private static void screenshot(String name) {
         try (var image = Screenshot.takeScreenshot(Minecraft.getInstance().getMainRenderTarget())) {
             image.writeToFile(Path.of(System.getProperty("motionprobe.dir"), name + ".png"));
         } catch (IOException e) {
@@ -290,7 +312,35 @@ final class PeerClient {
         }
     }
 
+    private static long frozenFrame;
+
     private static void drive(Minecraft mc) {
+        if (round == 0) {
+            var connection = mc.getConnection();
+            switch (frame) {
+                case 12 -> PeerRun.signal("effectsReady", "yes");
+                case 29 -> connection.sendCommand("ctrlmotion off");
+                case 44 -> connection.sendCommand("ctrlmotion sockets");
+                case 126 -> {
+                    connection.sendCommand("ctrlmotion freeze");
+                    frozenFrame = AnimationDebug.selected().frame().time().frame();
+                }
+                case 130 -> {
+                    require(AnimationDebug.selected().frame().time().frame() == frozenFrame, "Inspector failed to freeze");
+                    connection.sendCommand("ctrlmotion back");
+                    require(AnimationDebug.selected().frame().time().frame() < frozenFrame, "Inspector failed to step");
+                    connection.sendCommand("ctrlmotion next");
+                    require(AnimationDebug.selected().frame().time().frame() == frozenFrame, "Inspector lost frame");
+                    connection.sendCommand("ctrlmotion dump");
+                    connection.sendCommand("ctrlmotion live");
+                }
+                case 135 -> {
+                    require(AnimationDebug.selected().frame().time().frame() > frozenFrame, "Inspector failed to resume");
+                    connection.sendCommand("ctrlmotion off");
+                    require(AnimationDebug.selected() == null, "Stale inspector");
+                }
+            }
+        }
         if (round == 0 && (frame == 37 || frame == 40 || frame == 42)) {
             mc.player.setYRot(frame == 37 ? 105 : frame == 40 ? -86 : 0);
             mc.player.setXRot(frame == 37 ? 32 : frame == 40 ? -33 : 0);

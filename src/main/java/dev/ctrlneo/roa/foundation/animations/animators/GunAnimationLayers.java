@@ -2,6 +2,7 @@ package dev.ctrlneo.roa.foundation.animations.animators;
 
 import dev.ctrlneo.ctrlmotion.api.AnimationEvents;
 import dev.ctrlneo.ctrlmotion.api.MarkerTimeline;
+import dev.ctrlneo.ctrlmotion.api.MotionDiagnostics;
 import dev.ctrlneo.ctrlmotion.api.RigProfile;
 import dev.ctrlneo.ctrlmotion.api.client.AnimationLayer;
 import dev.ctrlneo.roa.foundation.animations.controller.GunAnimatorController;
@@ -65,6 +66,10 @@ final class GunAnimationLayers<T> {
         sprint.loop(stack, sprintClip, sprintWeight);
         aim.loop(stack, aimClip, aimWeight);
         draw.weight((1 - aimWeight) * (1 - sprintWeight) * draw.fadeOut(fadeTicks, fade));
+    }
+
+    List<MotionDiagnostics.Layer> inspect(T stack, RigProfile profile) {
+        return profile.layers().stream().map(spec -> layers.get(spec.role()).inspect(stack, spec)).toList();
     }
 
     List<MarkerTimeline.Playhead> playheads() {

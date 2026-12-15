@@ -2,6 +2,7 @@ package dev.ctrlneo.ctrlmotion.api.client;
 
 import dev.ctrlneo.ctrlmotion.api.AnimationEvents;
 import dev.ctrlneo.ctrlmotion.api.MarkerTimeline;
+import dev.ctrlneo.ctrlmotion.api.MotionDiagnostics;
 import dev.ctrlneo.ctrlmotion.api.RigProfile;
 import mod.azure.azurelib.common.animation.AzAnimator;
 import mod.azure.azurelib.common.animation.controller.AzAnimationController;
@@ -52,6 +53,17 @@ public final class AnimationLayer<T> {
                 boundModel = model;
             }
         });
+    }
+
+    /** Opt-in inspection of the existing controller, including layers that have never played. */
+    public MotionDiagnostics.Layer inspect(T item, RigProfile.Layer spec) {
+        var current = controller.currentAnimation();
+        boolean stopped = current == null || controller.stateMachine().isStopped();
+        var clip = stopped ? animator.getAnimation(item, spec.clip()) : current.animation();
+        String status = clip == null ? (spec.optional() ? "absent" : "missing") : stopped ? "stopped"
+                : controller.weight() <= 0 ? "muted" : looping ? "loop" : atEnd ? "held" : "playing";
+        return new MotionDiagnostics.Layer(spec.role(), clip == null ? spec.clip() : clip.name(), status,
+                stopped ? 0 : activeWeight(), stopped ? 0 : controller.sampleTick(), clip == null ? 0 : clip.length());
     }
 
     public void weight(double weight) {

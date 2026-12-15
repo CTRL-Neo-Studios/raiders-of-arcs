@@ -9,6 +9,7 @@ import dev.ctrlneo.ctrlmotion.api.RigProfileJson;
 import dev.ctrlneo.ctrlmotion.api.client.RigResources;
 import dev.ctrlneo.roa.foundation.animations.controller.guns.KettleGunAnimatorController;
 import dev.ctrlneo.roa.foundation.client.GunPlayback;
+import dev.ctrlneo.roa.foundation.client.renderer.FirstPersonEffects;
 import dev.ctrlneo.roa.foundation.client.RoaRigProfiles;
 import dev.ctrlneo.roa.foundation.data.components.GunReloadComponent;
 import dev.ctrlneo.roa.foundation.data.components.GunStateComponent;
@@ -21,6 +22,8 @@ import mod.azure.azurelib.common.animation.parse.*;
 import mod.azure.azurelib.common.animation.primitive.*;
 import mod.azure.azurelib.common.model.*;
 import net.minecraft.resources.ResourceLocation;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -53,6 +56,7 @@ public final class AnimationPlaybackCheck extends AzAnimator<String, String> {
     @Override protected void preAnimationSetup(String item, double time, float partialTick) {}
 
     public static void main(String[] args) throws Exception {
+        checkParticleProjection();
         var pose = new GunPlayback(true);
         var curve = RoaRigProfiles.DAMPED;
         for (int i = 0; i < 2; i++) pose.advance(1, true, true, .2, curve, .2, curve);
@@ -74,6 +78,20 @@ public final class AnimationPlaybackCheck extends AzAnimator<String, String> {
         }
         new AnimationPlaybackCheck().checkLayers(gson);
         new AnimationPlaybackCheck().checkCustomLayers(gson);
+    }
+
+    private static void checkParticleProjection() {
+        for (float aspect : new float[]{4f/3, 16f/9, 21f/9}) {
+            for (float zoom : new float[]{1f, .65f}) {
+                var hand = new Matrix4f().perspective(1.22f * zoom, aspect, .05f, 256);
+                var world = new Matrix4f().perspective(1.73f * zoom, aspect, .05f, 256)
+                        .translate(.02f, -.03f, 0).rotateXYZ(.38f, -1.15f, .04f);
+                var eye = new Vector3f(.4f, -.35f, -1.8f);
+                var offset = FirstPersonEffects.worldOffset(eye, hand, world);
+                var point = world.transformProject(offset);
+                near(point.distance(hand.transformProject(eye)), 0);
+            }
+        }
     }
 
     private static void near(double actual, double expected) {
