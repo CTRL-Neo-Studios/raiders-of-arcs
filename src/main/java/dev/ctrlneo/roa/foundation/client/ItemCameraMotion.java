@@ -71,6 +71,11 @@ public final class ItemCameraMotion {
 
     @SubscribeEvent
     public static void afterLevel(RenderLevelStageEvent event) {
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
+            var active = GunAnimationStateManager.current();
+            if (active != null) active.effects().renderShells(event.getPoseStack(), event.getCamera().getPosition());
+            return;
+        }
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL) return;
         var state = GunAnimationStateManager.current();
         if (state != null) state.effects().world(event.getProjectionMatrix(), event.getModelViewMatrix());

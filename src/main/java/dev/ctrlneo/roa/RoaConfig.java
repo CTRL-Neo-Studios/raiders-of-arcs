@@ -15,6 +15,7 @@ public class RoaConfig {
         public final ModConfigSpec.DoubleValue cameraMotion;
         public final ModConfigSpec.DoubleValue flashStrength;
         public final ModConfigSpec.BooleanValue firstPersonSmoke;
+        public final ModConfigSpec.BooleanValue firstPersonShells;
 
         public final ModConfigSpec.DoubleValue aimBlendScale;
         public final ModConfigSpec.DoubleValue sprintBlendSeconds;
@@ -45,6 +46,8 @@ public class RoaConfig {
                     .defineInRange("flashStrength", 0.85, 0.0, 1.0);
             firstPersonSmoke = builder.comment("Allow local smoke particles from animation cues.")
                     .define("firstPersonSmoke", true);
+            firstPersonShells = builder.comment("Spinning shells from local animation cues. Minimal particles also disables them.")
+                    .define("firstPersonShells", true);
 
             toggleAds = builder
                     .comment("If true, ADS is toggled on/off with right-click.",

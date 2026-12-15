@@ -4,9 +4,10 @@
   "texture": "roa:textures/item/weapons/rattler.png",
   "animations": "roa:animations/item/weapons/rattler.animation.json",
   "root": "transform",
-  "sockets": {"aim": "roa_aim", "camera": "roa_camera", "body": "parent", "support": "leftArm", "muzzle": "roa_muzzle"},
+  "sockets": {"aim": "roa_aim", "camera": "roa_camera", "body": "parent", "support": "leftArm", "muzzle": "roa_muzzle", "eject": "roa_eject"},
   "markers": [
     {"clip": "weapon.fire", "time": 0, "name": "action_start", "socket": "muzzle"},
+    {"clip": "weapon.fire", "time": 0.03333, "name": "shell_eject", "socket": "eject"},
     {"clip": "weapon.sprinting", "time": 0, "name": "stride", "socket": "support"},
     {"clip": "weapon.sprinting", "time": 0.33333, "name": "stride", "socket": "support"}
   ],

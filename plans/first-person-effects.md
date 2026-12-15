@@ -8,14 +8,21 @@ The world pass records the current projection and view before Minecraft changes 
 
 The [peer test](../src/motionProbe/java/dev/ctrlneo/motionprobe/PeerClient.java) duplicates the action notification, checks the local effect and saves `first-person-flash.png` under `build/motion-checks/peers/`. The headless projection check covers three aspect ratios and two zoom weights. The current observer only sees the normal third-person pose. Observer effects need a separate world-space attachment and event path.
 
+## Ejected shells
+
+Kettle and Rattler use a second marker, `shell_eject`, bound to an empty animated group. Rattler's group follows its moving slider. The renderer unprojects two points from the aligned and animated socket to get a world position and a direction. The flash can expire before a shell appears. Each effect has independent timing and accessibility controls.
+
+[Shells](../src/main/java/dev/ctrlneo/roa/foundation/client/renderer/Shells.java) advances in half-tick steps and interpolates for rendering. One playback owns up to 24 shells and reuses the oldest at capacity. A shell lasts 32 ticks. Collision checks stop beyond six blocks and shells beyond twelve blocks are discarded. [ShellRenderer](../src/main/java/dev/ctrlneo/roa/foundation/client/renderer/ShellRenderer.java) batches the faceted meshes in the world pass with local lighting. The owner sees them in first person only. Switching items, hiding the rig or reloading resources clears them.
+
+`checkAnimationPlayback` covers duplicate cues, fixed-step motion, settling, expiry and the budget. `checkMotionPeers` captures `first-person-shell.png` and `rattler-shell.png` under `build/motion-checks/peers/` and checks owner-only delivery.
+
 ## Remaining effects
 
-The next first-person milestone is shell visuals. Trails and decals depend on world events. Keep gameplay authority and observer networking separate from local animation cues.
+Trails and decals depend on world events. Keep gameplay authority and observer networking separate from local animation cues.
 
 | Effect | Suggested implementation | Lifetime and cost |
 | --- | --- | --- |
 | Observer flash and smoke | Resolve the animated marker on the observer's world model when an accepted action arrives. | Deduplicate by action identity and respect particle settings. |
-| Shells | Spawn small, spinning client-side meshes from a second marker. | Cap active instances and recycle the oldest. Skip collision work at a distance. |
 | Trails | Keep recent positions of visible tracer entities and render a fading ribbon with an interpolated endpoint. | Limit samples per trail and clear history on teleport or removal. |
 | Decals | Draw a small surface-aligned quad at a confirmed block hit. Offset it slightly to avoid flickering. | Fade and evict by age, block change, chunk unload or per-chunk limit. |
 

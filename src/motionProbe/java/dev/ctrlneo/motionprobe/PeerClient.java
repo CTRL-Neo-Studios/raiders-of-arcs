@@ -54,6 +54,11 @@ final class PeerClient {
     private static String last = "";
     private static PlaybackInstances.Instance<?> lastPlayback;
     private static int actionStarts;
+    private static int shellCues;
+    private static double shellStart = Double.NaN;
+    private static boolean sawShell, shellExpired;
+    private static int rattlerTicks;
+    private static boolean sawRattlerShell;
     private static boolean sawFlash, sawPuff, sawDebug;
     private static boolean sawCamera, sawZoom, sawImpulse, sawDetail;
     private static final long deadline = System.nanoTime() + 110_000_000_000L;
@@ -138,6 +143,15 @@ final class PeerClient {
             return;
         }
         if (mc.screen != null) return;
+        if (rattlerTicks > 0) {
+            if (++rattlerTicks == 14) PeerRun.signal("rattlerReady", "yes");
+            if (sawRattlerShell) {
+                require(shellCues == 2 && actionStarts == 2, "Unexpected Rattler event counts");
+                mc.player.getInventory().selected = 2;
+                checkingCamera = true;
+            }
+            return;
+        }
         var owner = mc.level.players().stream().filter(p -> p.getGameProfile().getName().equals("Owner"))
                 .findFirst().orElse(null);
         if (frame < 245 && (owner == null || !owner.getMainHandItem().is(RoaItems.KETTLE.get()))) return;
@@ -145,6 +159,12 @@ final class PeerClient {
             // Make the full four-tick fade observable even at a low render rate.
             RoaConfig.CLIENT.actionBlendSeconds.set(.2);
             GunAnimationStateManager.onMarker(event -> {
+                if (event.marker().name().equals("shell_eject")) {
+                    shellCues++;
+                    if (!OWNER || event.socket().isEmpty() || !event.hit().layer().equals("fire"))
+                        poseError = "Invalid shell cue";
+                    shellStart = event.frame().time().now();
+                }
                 if (!event.marker().name().equals("action_start")) return;
                 actionStarts++;
                 if (!OWNER || event.frame() != GunAnimationStateManager.frame()
@@ -164,8 +184,8 @@ final class PeerClient {
             require(other.equals(copies + " " + actions), "Peer saw different identities or starts: " + other);
             if (round == 1) {
                 if (OWNER) {
-                    mc.player.getInventory().selected = 2;
-                    checkingCamera = true;
+                    mc.player.getInventory().selected = 3;
+                    rattlerTicks = 1;
                 } else finish(mc);
                 return;
             }
@@ -196,6 +216,8 @@ final class PeerClient {
         }
         if (frame == 245) {
             require(actionStarts == (OWNER ? 1 : 0), "Unexpected action marker count " + actionStarts);
+            require(shellCues == (OWNER ? 1 : 0), "Unexpected shell marker count " + shellCues);
+            if (OWNER) require(sawShell && shellExpired, "Missing shell spawn or cleanup");
             require(sawAim && (!OWNER || sawSprint && aimDuringBlend), "Missing sprint-to-aim blend");
             require(sawBare && sawOptic, "Missing bare or equipped stack");
             require(copies.size() == 2, "Expected two item identities: " + copies);
@@ -267,6 +289,18 @@ final class PeerClient {
             if (debug != null && debug.frame() == sample && debug.layers().size() == 6) sawDebug = true;
             if (active != null) {
                 var effects = active.state().effects();
+                if (effects.shellsEmitted() > 1) poseError = "Duplicate shell";
+                if (effects.shellsEmitted() == 1 && sample.time().now() - shellStart >= 2.5) {
+                    if (!sawShell && effects.shellCount() == 1) {
+                        screenshot("first-person-shell");
+                        sawShell = true;
+                    }
+                    if (!sawRattlerShell && stack.is(RoaItems.RATTLER.get()) && effects.shellCount() == 1) {
+                        screenshot("rattler-shell");
+                        sawRattlerShell = true;
+                    }
+                    if (sample.time().now() - shellStart > 32 && effects.shellCount() == 0) shellExpired = true;
+                }
                 if (effects.smokeRequests() > 1) poseError = "Duplicate smoke";
                 if (!sawFlash && effects.flashFrames() > 0) {
                     screenshot("first-person-flash");

@@ -10,6 +10,7 @@ import dev.ctrlneo.ctrlmotion.api.client.RigResources;
 import dev.ctrlneo.roa.foundation.animations.controller.guns.KettleGunAnimatorController;
 import dev.ctrlneo.roa.foundation.client.GunPlayback;
 import dev.ctrlneo.roa.foundation.client.renderer.FirstPersonEffects;
+import dev.ctrlneo.roa.foundation.client.renderer.ShellCheck;
 import dev.ctrlneo.roa.foundation.client.RoaRigProfiles;
 import dev.ctrlneo.roa.foundation.data.components.GunReloadComponent;
 import dev.ctrlneo.roa.foundation.data.components.GunStateComponent;
@@ -57,6 +58,7 @@ public final class AnimationPlaybackCheck extends AzAnimator<String, String> {
 
     public static void main(String[] args) throws Exception {
         checkParticleProjection();
+        ShellCheck.run();
         var pose = new GunPlayback(true);
         var curve = RoaRigProfiles.DAMPED;
         for (int i = 0; i < 2; i++) pose.advance(1, true, true, .2, curve, .2, curve);

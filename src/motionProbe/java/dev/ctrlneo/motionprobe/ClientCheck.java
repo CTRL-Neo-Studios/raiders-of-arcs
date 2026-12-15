@@ -124,6 +124,9 @@ public final class ClientCheck {
         if (profile.markers().stream().noneMatch(m -> m.name().equals("action_start")
                 && "muzzle".equals(m.socket()) && sockets.containsKey(m.socket())))
             throw new AssertionError(name + " failed to resolve the effect marker");
+        if (profile.markers().stream().noneMatch(m -> m.name().equals("shell_eject")
+                && "eject".equals(m.socket()) && sockets.containsKey(m.socket())))
+            throw new AssertionError(name + " failed to resolve the shell marker");
         if (!kettle) {
             checkRattlerHand(model, item.getDefaultInstance());
         }

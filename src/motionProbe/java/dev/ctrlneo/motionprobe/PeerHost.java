@@ -32,6 +32,7 @@ final class PeerHost {
     private long start;
     private int starts;
     private boolean sentMotion;
+    private boolean sentRattler;
 
     PeerHost(GameTestHelper test) {
         this.test = test;
@@ -94,6 +95,9 @@ final class PeerHost {
                     AzItemIdentity.getOrCreate(stack);
                     owner.getInventory().setItem(i, stack);
                 }
+                var rattler = RoaItems.RATTLER.get().getDefaultInstance();
+                AzItemIdentity.getOrCreate(rattler);
+                owner.getInventory().setItem(3, rattler);
                 owner.getInventory().setItem(8, new ItemStack(RoaItems.LIGHT_AMMO.get(), 60));
             } else {
                 observer = player;
@@ -107,6 +111,10 @@ final class PeerHost {
                 RoaPackets.sendToPlayer(owner, shot);
                 RoaPackets.sendToPlayer(owner, shot);
                 sentMotion = true;
+            }
+            if (!sentRattler && stack.is(RoaItems.RATTLER.get()) && !PeerRun.read("rattlerReady").isEmpty()) {
+                RoaPackets.sendToPlayer(owner, new ShotMotionPacket(AzItemIdentity.peek(stack), 2, .4f, .2f));
+                sentRattler = true;
             }
             var state = stack.get(RoaDataComponents.GUN_STATE.get());
             if (state != null && state.isReloading() && start != state.reloadStartTime()) {

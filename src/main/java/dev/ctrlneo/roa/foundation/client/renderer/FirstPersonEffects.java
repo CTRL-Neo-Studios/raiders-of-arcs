@@ -1,8 +1,10 @@
 package dev.ctrlneo.roa.foundation.client.renderer;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.ctrlneo.ctrlmotion.api.MotionFrame;
+import dev.ctrlneo.ctrlmotion.api.SocketTransform;
 import dev.ctrlneo.roa.RoaConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
@@ -30,15 +32,27 @@ public final class FirstPersonEffects {
     private Matrix4f worldToClip;
     private Vector3f center;
     private int flashes, puffs;
+    private final Shells shells = new Shells();
+    private SocketTransform eject;
+    private long ejectRun;
 
     public void update(MotionFrame<?> frame) {
         if (sampled == frame.time()) return;
         sampled = frame.time();
         center = null;
         worldToClip = null;
+        eject = null;
+        if (frame.sockets().isEmpty()) {
+            clear();
+            return;
+        }
         for (var hit : frame.markers()) {
             var marker = hit.marker();
-            if (hit.layer().equals("fire") && marker.name().equals("action_start") && marker.socket() != null) {
+            if (!hit.layer().equals("fire") || marker.socket() == null) continue;
+            if (marker.name().equals("shell_eject")) {
+                eject = frame.sockets().get(marker.socket());
+                ejectRun = hit.run();
+            } else if (marker.name().equals("action_start")) {
                 started = sampled.now();
                 sequence = hit.run();
                 socket = marker.socket();
@@ -46,10 +60,15 @@ public final class FirstPersonEffects {
             }
         }
         if (socket != null && (sampled.now() - started >= LIFETIME || sampled.now() < started
-                || !frame.sockets().containsKey(socket))) clear();
+                || !frame.sockets().containsKey(socket))) {
+            socket = null;
+            smoke = false;
+        }
     }
 
     public void clear() {
+        shells.clear();
+        eject = null;
         socket = null;
         smoke = false;
         worldToClip = null;
@@ -57,15 +76,54 @@ public final class FirstPersonEffects {
     }
 
     public void world(Matrix4fc projection, Matrix4fc view) {
-        if (smoke) worldToClip = new Matrix4f(projection).mul(view);
+        if (smoke || eject != null) worldToClip = new Matrix4f(projection).mul(view);
     }
 
     public void anchor(MotionFrame<?> frame, Matrix4fc modelToHand) {
-        if (socket == null || sampled != frame.time() || drawn == sampled || center != null) return;
+        if (sampled != frame.time() || drawn == sampled || center != null) return;
+        if (eject != null && worldToClip != null) {
+            launchShell(modelToHand);
+            eject = null;
+        }
+        if (socket == null) return;
         var position = frame.sockets().get(socket).origin().toVector3f();
         RenderSystem.getModelViewMatrix().transformPosition(modelToHand.transformPosition(position));
         if (position.isFinite() && position.z < -.05f) center = position;
     }
+
+    private static int shellLimit() {
+        if (!RoaConfig.CLIENT.firstPersonShells.get()) return 0;
+        return switch (Minecraft.getInstance().options.particles().get()) {
+            case MINIMAL -> 0;
+            case DECREASED -> Shells.LIMIT / 3;
+            default -> Shells.LIMIT;
+        };
+    }
+
+    private void launchShell(Matrix4fc modelToHand) {
+        int limit = shellLimit();
+        if (limit == 0) return;
+        var modelToEye = new Matrix4f(RenderSystem.getModelViewMatrix()).mul(modelToHand);
+        var socketFrame = eject.inSpace(modelToEye);
+        var eye = socketFrame.origin().toVector3f();
+        if (eye.z >= -.05f) return;
+        // Unproject two points so the authored axes follow hand mirroring, alignment and zoom.
+        var axis = socketFrame.direction(new Vec3(1, .87 + .14 * Math.cos(ejectRun), -.28));
+        var projection = RenderSystem.getProjectionMatrix();
+        var origin = worldOffset(eye, projection, worldToClip);
+        if (!origin.isFinite() || origin.lengthSquared() >= 64) return;
+        var tip = worldOffset(eye.fma(.05f, axis.toVector3f()), projection, worldToClip);
+        var camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+        shells.spawn(camera.add(origin.x, origin.y, origin.z), new Vec3(tip.sub(origin)), sampled.now(), ejectRun, limit);
+    }
+
+    public void renderShells(PoseStack poses, Vec3 camera) {
+        if (sampled != null && !shells.active.isEmpty())
+            ShellRenderer.render(shells, sampled.now(), poses, camera, shellLimit());
+    }
+
+    public int shellCount() { return shells.active.size(); }
+    public int shellsEmitted() { return shells.emittedCount(); }
 
     /** Preserve screen position through Minecraft's different hand and level projections. */
     public static Vector3f worldOffset(Vector3f eye, Matrix4fc handProjection, Matrix4fc worldToClip) {

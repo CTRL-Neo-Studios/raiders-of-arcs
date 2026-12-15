@@ -108,6 +108,10 @@ Kettle and Rattler bind the `action_start` marker on their fire layer to the `mu
 
 The flash follows the animated pivot. A single smoke particle leaves that position in world space, subject to Minecraft's particle settings. Under `[accessibility]` in `roa-client.toml`, set `flashStrength` from 0 to 1 (default 0.85) or disable `firstPersonSmoke` independently. These effects are local to the owner's first-person view.
 
+The separate `shell_eject` marker emits one spinning brass shell per animation run. It uses the `eject` socket at 0.05 seconds on Kettle and 0.03333 seconds on Rattler. In **RoA Preview → Sockets & markers**, select the fire clip and jump to that cue. Move or rotate the empty `roa_eject` group to change the origin or direction, then export the geometry. To retime it, replace the marker and export the profile. Use `/ctrlmotion sockets` in Minecraft to check the binding.
+
+Set `firstPersonShells = false` under `[accessibility]` to disable shells independently. Minecraft's **All**, **Decreased** and **Minimal** particle settings allow 24, 8 and 0 simultaneous shells respectively. Shells bounce against nearby blocks, settle and shrink away after 1.6 seconds. They have no inventory, damage or networking behavior.
+
 ### Tuning the motion
 
 Start the updated client once to generate the **[animation]** section of `config/roa-client.toml` (under `run/` in development). Use matching builds on the server and client. The new `roa:shot_motion` payload replaces the separate recoil packet and AzureLib fire command.

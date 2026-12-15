@@ -843,6 +843,11 @@
 					]
 				},
 				{
+					"name": "roa_eject",
+					"parent": "weaponbody",
+					"pivot": [-2.12, 7.05, -1.4]
+				},
+				{
 					"name": "roa_aim",
 					"parent": "weaponbody",
 					"pivot": [-6.01894, 11.70789, -4.11254]

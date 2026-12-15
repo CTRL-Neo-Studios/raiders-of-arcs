@@ -2615,6 +2615,11 @@
 					]
 				},
 				{
+					"name": "roa_eject",
+					"parent": "blowback_slider",
+					"pivot": [-2.42, 7.1, -7.9]
+				},
+				{
 					"name": "puller",
 					"parent": "blowback_slider",
 					"pivot": [1.35, 7.725, -9.24815],

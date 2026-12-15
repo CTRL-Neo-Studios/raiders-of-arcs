@@ -66,7 +66,7 @@ Before switching a playable model to segmented arms, check elbow direction and s
 
 The local [playback inspector](../README.md#inspecting-animation-playback) records animation frames on demand. Reproduce a transition, freeze the history and inspect adjacent frames. The layers page shows running, muted and stopped clips. The sockets page reports the same model-space pivots that supply marker callbacks. A log dump includes full clip names, layer masks, matrices and hand bindings.
 
-The [visual effects roadmap](first-person-effects.md) starts with the owner’s first-person flash and smoke puff. Both now consume the existing marker output. Shell visuals are the next local effect. Public distribution of CtrlMotion remains a separate track.
+The [visual effects roadmap](first-person-effects.md) now covers the owner's first-person flash, smoke and ejected shells. The next effects are trails and impact decals from world events. Public distribution of CtrlMotion remains a separate track.
 
 ## Checks to keep
 
