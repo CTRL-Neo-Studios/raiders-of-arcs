@@ -12,15 +12,23 @@ The [bundled animation library plan](animation-library.md) defines how to give t
 | Sprint | Client | Reversible damped blend, 0.22 seconds by default |
 | Aim | Client | Shares damped progress with FOV and sensitivity |
 | Draw | Local selection | Plays once and yields to movement and aim |
-| Fire | Server acceptance | One `weapon.fire` clip for hip and aim, restricted to detail tracks |
+| Fire | Owner event after server acceptance | One `weapon.fire` clip for hip and aim, restricted to detail tracks |
 | Reload | Synchronized item state | Blend into the first frame and release the last visible pose. Repeated sequences stay at full weight. |
 | Hand targets | Client pose modifiers | Fit each wrist after clip sampling. Draw and reload reduce the weight of both hands. |
 | Aim socket | First-person renderer | Tries an optic, an oriented host socket and then the positional pivot. Yields to reload. |
 | Item kick | First-person renderer | Independent impulse applied to the whole rig after fitting |
 
-Camera kick applies frame-sampled changes to player look. The evaluated `roa_camera` rotation adds a visual layer. Each impulse has its own clock, and switching slots releases the old model while the camera finishes recovering. ADS sends a boolean when intent changes and observers read the synchronized item flag. Local poses never send clip names. Only fire uses an AzureLib action message.
+Camera kick applies frame-sampled changes to player look. The evaluated `roa_camera` rotation adds a visual layer. Each impulse has its own clock, and switching slots releases the old model while the camera finishes recovering. ADS sends a boolean when intent changes and observers read the synchronized item flag. Local poses never send clip names. The owner receives one `roa:shot_motion` notification per accepted shot. It carries the stack ID, server sequence and impulse values. The client checks the active identity and uses local receipt time for visual playback. The detail layer uses the latest shot, while each accepted event contributes its own impulse. Draw uses the selection ID on a separate channel. Reload remains a continuous sample of synchronized state so a late first-person view can join it in progress.
+
+## Frame evaluation
+
+[ItemCameraMotion](../src/main/java/dev/ctrlneo/roa/foundation/client/ItemCameraMotion.java) starts a frame before Minecraft renders the world. The selected playback dispatches due events, evaluates impulses, blends the pose and reads the animated camera bone after hand fitting. The world and hand FOV use the same zoom multiplier. The hand renderer reuses the evaluated model, including socket transforms. It skips the second controller update when the animator already sampled that frame. RoA keeps camera motion strength, player rotation and gameplay decisions on the host side.
 
 ## View separation
+
+[GunAnimationStateManager](../src/main/java/dev/ctrlneo/roa/foundation/client/GunAnimationStateManager.java) binds each local hand to a [CtrlMotion playback instance](animation-library.md#small-public-api) on the player tick. Stack copies with the same AzureLib ID preserve the pose. A new ID in the same hotbar slot starts a new selection. A temporary ID can become persistent during the initial inventory sync. A copied stack with a duplicate ID in the other hand gets a separate render-only identity.
+
+Aim, sprint, draw and authored camera samples follow the main-hand instance. The camera consumes a sample only when its source is still selected. Switching away releases the outgoing item and its animator. Changing camera perspective alone keeps the selection alive. Player replacement, level unload and disconnect clear local playback.
 
 Only first-person hand passes evaluate item animations. In third person, the static item follows the player model. The player uses the crossbow hold at rest and while aiming. Sprint or reload selects the ordinary lowered arm pose. The same rules apply to the local player and remote players. World, inventory and preview passes never sample the first-person layers.
 
@@ -50,7 +58,7 @@ The [RoA Preview panel](../README.md#roa-preview-panel) supports clip playback, 
 
 Rattler has one optional left-hand target. Its original idle and aim tracks remain the baseline. The [authoring guide](../README.md#hand-targets-and-ik) describes offsets, strength and the optional segmented rig. CtrlMotion delegates elbow bending to AzureLib's two-bone solver on a separate test arm. The tests cover partial weights, moving targets, missing targets, model replacement and unreachable positions.
 
-The [Blockbench hand preview](../README.md#previewing-hand-targets) implements one-piece fitting and a JavaScript version of the two-bone solve. The regression test compares wrist positions against an AzureLib fixture at 0%, 50% and 100% influence with a 0.01 model pixel tolerance. Orbit view keeps hand fitting active outside first-person framing. Preview overrides remain local to the open project.
+The [Blockbench hand preview](../README.md#previewing-hand-targets) implements one-piece fitting and a JavaScript version of the two-bone solve. The regression test compares wrist positions against an AzureLib fixture at 0%, 50% and 100% influence with a 0.01 model pixel tolerance. Orbit view keeps hand fitting active outside first-person framing. The [rig profile](../README.md#rig-profiles) carries named targets, offsets, strengths and poles between Blockbench and Minecraft. Preview points and global sliders remain local.
 
 Before switching a playable model to segmented arms, check elbow direction and skin seams through the full range of poses. Compare action interruptions in Minecraft because the preview only approximates action weights.
 

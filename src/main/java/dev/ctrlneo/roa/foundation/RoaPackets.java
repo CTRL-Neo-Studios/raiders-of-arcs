@@ -47,9 +47,9 @@ public class RoaPackets {
         );
 
         registrar.playToClient(
-                ApplyRecoilPacket.TYPE,
-                ApplyRecoilPacket.STREAM_CODEC,
-                ApplyRecoilPacket::handle
+                ShotMotionPacket.TYPE,
+                ShotMotionPacket.STREAM_CODEC,
+                ShotMotionPacket::handle
         );
     }
 

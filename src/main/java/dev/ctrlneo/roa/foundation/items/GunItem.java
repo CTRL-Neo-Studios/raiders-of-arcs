@@ -9,7 +9,7 @@ import dev.ctrlneo.roa.foundation.data.structures.GunFireMode;
 import dev.ctrlneo.roa.foundation.data.structures.GunLevelConfig;
 import dev.ctrlneo.roa.foundation.data.structures.ReloadType;
 import dev.ctrlneo.roa.foundation.entity.BulletEntity;
-import dev.ctrlneo.roa.foundation.network.packets.ApplyRecoilPacket;
+import dev.ctrlneo.roa.foundation.network.packets.ShotMotionPacket;
 import dev.ctrlneo.roa.foundation.utils.GunHelper;
 import dev.ctrlneo.roa.foundation.utils.GunUtils;
 import mod.azure.azurelib.common.animation.cache.AzItemIdentity;
@@ -32,6 +32,7 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 public class GunItem extends Item {
     // Store default components in the class
@@ -140,8 +141,7 @@ public class GunItem extends Item {
         // Fire the gun!
         fireProjectile(level, player, stack, stats);
 
-        animatorController.getFireState().getAnimationCommand()
-                .createAzureCommand("fire_controller").sendForItem(player, stack);
+        var motionId = AzItemIdentity.getOrCreate(stack);
 
         // Update components
         stack.set(RoaDataComponents.GUN_MAGAZINE.get(), magazine.consume(1));
@@ -163,13 +163,12 @@ public class GunItem extends Item {
         stack.hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
         playFireSound(level, player, stack);
 
-        // Apply recoil (CLIENT-SIDE via packet)
-        if (player instanceof ServerPlayer serverPlayer) {
-            applyRecoil(serverPlayer, stats);
+        if (player instanceof ServerPlayer serverPlayer && motionId != null) {
+            sendShotMotion(serverPlayer, stats, motionId, currentTime);
         }
     }
 
-    private void applyRecoil(ServerPlayer player, GunStatsComponent stats) {
+    private void sendShotMotion(ServerPlayer player, GunStatsComponent stats, UUID stackId, long sequence) {
         // Calculate recoil based on gun stats
         // The recoil values are now directly used without excessive multipliers
         // This makes stat changes much more noticeable!
@@ -187,8 +186,7 @@ public class GunItem extends Item {
         // Note: ADS recoil reduction is now handled client-side in RecoilManager
         // This allows for smoother, FOV-aware recoil application
 
-        // Send recoil packet to client
-        RoaPackets.sendToPlayer(player, new ApplyRecoilPacket(pitchRecoil, yawRecoil));
+        RoaPackets.sendToPlayer(player, new ShotMotionPacket(stackId, sequence, pitchRecoil, yawRecoil));
     }
 
     private void fireProjectile(Level level, Player player, ItemStack stack, GunStatsComponent stats) {

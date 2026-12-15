@@ -1,5 +1,7 @@
 package dev.ctrlneo.ctrlmotion.api.client;
 
+import dev.ctrlneo.ctrlmotion.api.AnimationEvents;
+import dev.ctrlneo.ctrlmotion.api.RigProfile;
 import mod.azure.azurelib.common.animation.AzAnimator;
 import mod.azure.azurelib.common.animation.controller.AzAnimationController;
 import mod.azure.azurelib.common.animation.controller.AzAnimationControllerContainer;
@@ -108,14 +110,21 @@ public final class AnimationLayer<T> {
         }
     }
 
+    public void playOnce(T item, String clip, AnimationEvents.Event<?, ?> event, double now) {
+        if (event != null) playOnce(item, clip, event.sequence(), event.age(now));
+    }
+
     /** Ignore repeated render passes for an event and events older than their clip. */
     public void playOnce(T item, String clip, long event, double age) {
-        if (receivedEvent && lastEvent == event) return;
+        if (!(age >= 0) || receivedEvent && lastEvent == event) return;
         receivedEvent = true;
         lastEvent = event;
         var animation = animator.getAnimation(item, clip);
-        if (animation != null && age >= 0 && age < animation.length()) {
-            controller.run(AzDispatchSide.CLIENT, AzSequence.create().play(clip).toAnimationSequence());
+        if (animation != null && age < animation.length()) {
+            if (!controller.stateMachine().isStopped()) controller.stateMachine().stop();
+            var sequence = AzSequence.create().then(clip, AzPlayBehaviors.PLAY_ONCE,
+                    properties -> properties.withStartTickOffset(age));
+            controller.run(AzDispatchSide.CLIENT, sequence.toAnimationSequence());
         }
     }
 
@@ -126,6 +135,12 @@ public final class AnimationLayer<T> {
     public double fadeOut(double duration) {
         var playing = controller.currentAnimation();
         return playing == null ? 1 : ease(playing.animation().length() - controller.sampleTick(), duration);
+    }
+
+    public double fadeOut(double duration, RigProfile.Transition transition) {
+        var playing = controller.currentAnimation();
+        return playing == null || duration <= 0 ? 1 :
+                transition.apply((playing.animation().length() - controller.sampleTick()) / duration);
     }
 
     public static double ease(double ticks, double duration) {

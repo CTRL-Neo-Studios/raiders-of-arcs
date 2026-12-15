@@ -1,4 +1,4 @@
-// Load from File in Blockbench. Affects one viewport, never the model or export.
+// Load from File in Blockbench. Profile exports are separate from model and animation files.
 (() => {
     let action, motionAction, guidesAction, settingsAction, panelAction, session, panel;
     const overrides = new WeakMap();
@@ -7,12 +7,24 @@
     function options(project) {
         if (!overrides.has(project)) {
             const binding = () => ({bone: '', ...structuredClone(defaults)});
-            overrides.set(project, {
+            const location = profilePath(project);
+            const o = {
+                profile: defaultProfile(location), source: 'Project defaults',
                 mode: 'clip', aim: 0, sprint: 0, zoom: .8, strength: 1,
-                motion: true, guides: true, gizmo: false, pivot: 'roa_aim',
+                motion: true, guides: true, gizmo: false,
+                pivot: Group.all.some(group => group.name === 'roa_aim') ? 'roa_aim' : '',
                 host: binding(), optic: binding(), handFit: 1, handGuides: false,
                 side: 'left', left: handDefaults('left'), right: handDefaults('right')
-            });
+            };
+            overrides.set(project, o);
+            if (location.path && typeof Filesystem !== 'undefined' && isApp) {
+                Filesystem.readFile([location.path], {errorbox:false}, files => {
+                    if (!files?.[0]?.content || Project !== project || overrides.get(project) !== o) return;
+                    try { applyProfile(o, JSON.parse(files[0].content), location.name + '.json'); }
+                    catch (error) { o.source = 'Using defaults · ' + error.message; o.profileError = true; }
+                    if (session?.options === o) mountControls(session);
+                });
+            }
         }
         return overrides.get(project);
     }
@@ -24,10 +36,181 @@
         const has = name => Group.all.some(group => group.name === name);
         return {
             mode: has(upper) && has(forearm) ? 'ik' : 'rigid',
-            arm: side + 'Arm', upper, forearm, target: 'roa_' + side + '_hand',
+            arm: side + 'Arm', upper, forearm, strength: 1,
+            target: has('roa_' + side + '_hand') ? 'roa_' + side + '_hand' : '',
             wrist: [0, 2, 0], end: [0, -6, 0], pole: [side === 'left' ? -10 : 10, -4, 4],
             point: [0, 0, 0]
         };
+    }
+
+    function profilePath(project) {
+        const path = (project.save_path || '').replace(/\\/g, '/');
+        const match = path.match(/^(.*\/assets\/([^/]+))\/geo\/item\/weapons\/([^/]+)\.bbmodel$/i);
+        const name = match?.[3] || (project.name || 'item').toLowerCase().replace(/[^a-z0-9_.-]/g, '_');
+        return {name, namespace: match?.[2] || 'roa', path: match && match[1] + '/ctrlmotion/rigs/' + name + '.json'};
+    }
+
+    function defaultProfile({name, namespace}) {
+        const has = bone => Group.all.some(group => group.name === bone);
+        const mask = ['trigger', 'blowback_slider'].filter(has);
+        const sockets = {};
+        if (has('roa_camera')) sockets.camera = 'roa_camera';
+        return {
+            version: 1, geometry: namespace + ':geo/item/weapons/' + name + '.geo.json',
+            texture: namespace + ':textures/item/weapons/' + name + '.png',
+            animations: namespace + ':animations/item/weapons/' + name + '.animation.json',
+            root: 'transform', sockets,
+            layers: [
+                {role:'idle', clip:'weapon.idle'},
+                {role:'sprint', clip:'weapon.sprinting', optional:true},
+                {role:'aim', clip:'weapon.aim', optional:true},
+                {role:'draw', clip:'weapon.unholster', optional:true},
+                {role:'fire', clip:'weapon.fire', optional:true, mask},
+                {role:'reload', clip:'weapon.reload', optional:true}
+            ],
+            transitions: {aim:{curve:'linear'}, sprint:{curve:'linear'}, action:{curve:'smoothstep'}}
+        };
+    }
+
+    // Check against the open project. The game separately verifies the exported files in the active pack.
+    function validateProfile(p) {
+        const check = (ok, what) => { if (!ok) throw new Error('Check ' + what); };
+        const fields = (value, names) => {
+            check(value && typeof value === 'object' && !Array.isArray(value), names);
+            if (names) for (const key of Object.keys(value)) check(names.includes(key), 'unknown field ' + key);
+        };
+        const vector = v => Array.isArray(v) && v.length === 3 && v.every(x => Number.isFinite(Math.fround(x)) && typeof x === 'number');
+        const text = v => typeof v === 'string' && v.trim();
+        fields(p, ['version','geometry','texture','animations','root','sockets','layers','transitions','hands','aim_socket']);
+        check(p.version === 1, 'profile version');
+        for (const key of ['geometry','texture','animations'])
+            check(text(p[key]) && /^[a-z0-9_.-]+:[a-z0-9_./-]+$/.test(p[key]), key);
+        const bones = new Set(Group.all.map(g => g.name));
+        check(text(p.root) && bones.has(p.root), 'root bone');
+        const groups = rigGroups(p.root);
+        if (p.sockets !== undefined) {
+            fields(p.sockets);
+            for (const [role, bone] of Object.entries(p.sockets))
+                check((role === 'aim' ? groups : bones).has(bone), role + ' socket ' + bone);
+        }
+        const roles = new Set(['idle','sprint','aim','draw','fire','reload']);
+        check(Array.isArray(p.layers), 'layers');
+        for (const layer of p.layers) {
+            fields(layer, ['role','clip','optional','mask']);
+            check(roles.delete(layer.role), 'duplicate or unknown role ' + layer.role);
+            check(layer.optional === undefined || typeof layer.optional === 'boolean', 'optional flag');
+            check(layer.role !== 'idle' || !layer.optional, 'idle must be required');
+            check(text(layer.clip) && (layer.optional || Animation.all.some(a => a.name === layer.clip)), 'clip ' + layer.clip);
+            if (layer.mask !== undefined || layer.role === 'fire')
+                check(Array.isArray(layer.mask) && layer.mask.length && layer.mask.every(b => bones.has(b)), layer.role + ' mask');
+        }
+        check(!roles.size, 'missing layers ' + [...roles].join(', '));
+        if (p.transitions !== undefined) {
+            fields(p.transitions, ['aim','sprint','action']);
+            for (const [name, t] of Object.entries(p.transitions)) {
+                fields(t, ['seconds','curve']);
+                check(['linear','smoothstep'].includes(t.curve), name + ' curve');
+                check(t.seconds === undefined || (Number.isFinite(t.seconds) && t.seconds >= 0 &&
+                    t.seconds <= (name === 'action' ? .2 : 60)), name + ' duration');
+            }
+        }
+        if (p.aim_socket !== undefined) {
+            fields(p.aim_socket, ['bone','forward','up','eye_offset']);
+            const b = {...defaults, ...p.aim_socket};
+            check(groups.has(b.bone) && [b.forward,b.up,b.eye_offset].every(vector), 'aim_socket');
+            const forward = new THREE.Vector3(...b.forward).normalize(), up = new THREE.Vector3(...b.up).normalize();
+            check(forward.cross(up).lengthSq() > 1e-8, 'aim_socket axes');
+        }
+        if (p.hands !== undefined) {
+            fields(p.hands, sides);
+            for (const [side, h] of Object.entries(p.hands)) {
+                fields(h, ['target','arm','forearm','wrist','pole','strength']);
+                const arm = groups.get(h.arm), goal = groups.get(h.target);
+                check(arm && goal && !under(goal, arm) && vector(h.wrist), side + ' arm, wrist and target');
+                check(h.strength === undefined || (Number.isFinite(h.strength) && h.strength >= 0 && h.strength <= 1), side + ' strength');
+                if (h.forearm !== undefined) check(under(groups.get(h.forearm)?.parent, arm)
+                    && h.wrist.some(x => x !== 0) && vector(h.pole), side + ' forearm and pole');
+            }
+        }
+    }
+
+    function applyProfile(o, p, source) {
+        validateProfile(p);
+        o.profile = p;
+        o.source = source;
+        o.profileError = false;
+        o.pivot = p.sockets?.aim || '';
+        o.host = {bone:'', ...structuredClone(defaults), ...structuredClone(p.aim_socket)};
+        for (const side of sides) {
+            const hand = o[side] = handDefaults(side);
+            const h = p.hands?.[side];
+            hand.target = h?.target || '';
+            if (!h) continue;
+            hand.strength = h.strength ?? 1;
+            if (h.forearm) Object.assign(hand, {mode:'ik', upper:h.arm, forearm:h.forearm, end:[...h.wrist], pole:[...h.pole]});
+            else Object.assign(hand, {mode:'rigid', arm:h.arm, wrist:[...h.wrist]});
+        }
+    }
+
+    function editedProfile(o) {
+        const p = structuredClone(o.profile);
+        p.sockets ??= {};
+        if (o.pivot) p.sockets.aim = o.pivot;
+        else delete p.sockets.aim;
+        if (o.host.bone) p.aim_socket = structuredClone(o.host);
+        else delete p.aim_socket;
+        p.hands = {};
+        for (const side of sides) {
+            const h = o[side];
+            if (!h.target || h.mode === 'off') continue;
+            if (h.target === pointTarget) throw new Error('Choose a bone or disable the ' + side + ' hand before exporting a preview point.');
+            const ik = h.mode === 'ik';
+            const hand = p.hands[side] = {target:h.target, arm:ik ? h.upper : h.arm,
+                wrist:ik ? h.end : h.wrist, strength:h.strength};
+            if (ik) Object.assign(hand, {forearm:h.forearm, pole:h.pole});
+        }
+        return p;
+    }
+
+    function mountProfile(state, find) {
+        const o = state.options, project = Project;
+        const {name, path} = profilePath(project);
+        const message = find('.profile-status'), editor = find('.profile-editor'), input = find('.profile-json');
+        if (o.profileError) find('.profile').open = true;
+        message.textContent = o.source;
+        const run = fn => {
+            if (session !== state || Project !== project || state.options !== o) return;
+            try { fn(); } catch (error) { message.textContent = error.message; }
+        };
+        const load = (content, source) => run(() => {
+            applyProfile(o, JSON.parse(content), source);
+            mountControls(state);
+            panel.node.querySelector('.profile').open = true;
+            state.view.render();
+        });
+        find('.profile-import').onclick = () => Blockbench.import({
+            type:'Rig profile', extensions:['json'], readtype:'text'
+        }, files => {
+            if (files?.length) load(files[0].content, files[0].name || 'Imported profile');
+        });
+        find('.profile-edit').onclick = () => run(() => {
+            input.value = JSON.stringify(editedProfile(o), null, 2);
+            editor.hidden = false;
+            find('.profile-buttons').hidden = true;
+        });
+        find('.profile-apply').onclick = () => load(input.value, 'Edited in preview · export to save');
+        find('.profile-cancel').onclick = () => {
+            editor.hidden = true;
+            find('.profile-buttons').hidden = false;
+            message.textContent = o.source;
+        };
+        find('.profile-export').onclick = () => run(() => {
+            const profile = editedProfile(o);
+            validateProfile(profile);
+            Blockbench.export({type:'Rig profile', extensions:['json'], name, startpath:path || undefined,
+                content:JSON.stringify(profile, null, 2) + '\n'});
+            message.textContent = o.source;
+        });
     }
 
     function boneChoices(select, names, value, allowPoint = false) {
@@ -101,6 +284,10 @@
                 select('forearm', 'Forearm');
             } else select('arm', 'Arm');
             select('target', 'Target');
+            pane.insertAdjacentHTML('beforeend', '<label><span>Strength</span><input name="hand_strength" type="number" min="0" max="1" step=".05"></label>');
+            const strength = field('hand_strength');
+            strength.value = hand.strength;
+            strength.oninput = () => hand.strength = strength.valueAsNumber;
             const pin = document.createElement('button');
             pin.textContent = 'Pin current wrist';
             pin.title = 'Use the visible wrist as a temporary model-space target';
@@ -169,6 +356,16 @@
             <div class="weights"></div>
             <div class="row presets"><button>Idle</button><button>Sprint</button><button>Aim</button></div>
             <div class="status" role="status"></div>
+            <details class="profile"><summary>Rig profile</summary>
+                <div class="legend profile-status" role="status"></div>
+                <div class="row profile-buttons"><button class="profile-import">Import</button>
+                    <button class="profile-edit">Edit JSON</button><button class="profile-export">Export</button></div>
+                <div class="profile-editor" hidden>
+                    <textarea class="profile-json" aria-label="Rig profile JSON" spellcheck="false"
+                        style="width:100%;height:260px;white-space:pre;font-family:monospace;font-size:12px"></textarea>
+                    <div class="row"><button class="profile-apply">Apply</button><button class="profile-cancel">Cancel</button></div>
+                </div>
+            </details>
             <details class="hands"><summary>Hands &amp; IK</summary>
                 <div class="row"><label><input type="checkbox" name="handGuides"> Show hand guides</label>
                 <label title="Orbit the model with hand fitting active and first-person framing off"><input type="checkbox" name="orbit"> Orbit rig</label></div>
@@ -210,6 +407,7 @@
             input.oninput();
         }
         range('.hand-weight', 'handFit', 'Fit');
+        mountProfile(state, find);
         mountHands(state, find, field);
         range('.weights', 'aim', 'ADS');
         range('.weights', 'sprint', 'Sprint');
@@ -422,15 +620,23 @@
         }
     }
 
+    // AzureLib's inclusive mask covers each named bone and its descendants.
+    function inMask(group, mask) {
+        for (let node = group; node && node !== 'root'; node = node.parent)
+            if (mask.includes(node.name)) return true;
+        return false;
+    }
+
     // Use existing animators only. getBoneAnimator() would create tracks in the project.
     // Blockbench's interpolate() reads animation.time, including per-clip loop wrapping.
     function blendLayers(state, changed, notes) {
         const o = state.options;
         const layers = [];
-        for (const [name, weight] of [['weapon.idle', 1], ['weapon.sprinting', o.sprint], ['weapon.aim', o.aim]]) {
+        for (const {role, clip:name, mask} of o.profile.layers) {
+            const weight = role === 'idle' ? 1 : role === 'sprint' ? o.sprint : role === 'aim' ? o.aim : 0;
             if (!weight) continue;
             const clip = Animation.all.find(a => a.name === name);
-            if (clip) layers.push({clip, weight});
+            if (clip) layers.push({clip, weight, mask});
             else notes.push('Missing ' + name);
         }
         const last = Animator._last_values;
@@ -440,7 +646,8 @@
                 const mesh = group.mesh;
                 if (!mesh?.fix_position || !mesh.fix_rotation) continue;
                 const position = new THREE.Vector3(), angles = new THREE.Vector3(), scale = new THREE.Vector3(1, 1, 1);
-                for (const {clip, weight} of layers) {
+                for (const {clip, weight, mask} of layers) {
+                    if (mask && !inMask(group, mask)) continue;
                     const track = clip.animators[group.uuid];
                     if (!track?.interpolate) continue;
                     Animator._last_values = {};
@@ -463,7 +670,7 @@
                 rotation.x += angles.x;
                 rotation.y += angles.y;
                 rotation.z += angles.z;
-                if (group.name === 'roa_camera') cameraRotation = rotation;
+                if (group.name === o.profile.sockets?.camera) cameraRotation = rotation;
                 Object.assign(saveMesh(changed, mesh), {rotation, scale});
                 mesh.matrix.compose(position.add(mesh.fix_position), new THREE.Quaternion().setFromEuler(rotation), scale);
             }
@@ -473,11 +680,11 @@
         return cameraRotation;
     }
 
-    function rigGroups() {
+    function rigGroups(root = 'transform') {
         const groups = new Map();
         for (const group of Group.all) {
             for (let parent = group; parent && parent !== 'root'; parent = parent.parent) {
-                if (parent.name === 'transform') {
+                if (parent.name === root) {
                     if (group.mesh) groups.set(group.name, group.mesh);
                     break;
                 }
@@ -656,6 +863,8 @@
 
     function fitHand(model, groups, changed, hand, weight) {
         if (hand.mode === 'off') return;
+        if (!(hand.strength >= 0 && hand.strength <= 1)) return {status:'Check strength (0–1)'};
+        weight *= hand.strength;
         const ik = hand.mode === 'ik';
         const arm = groups.get(ik ? hand.forearm : hand.arm);
         const upper = ik && groups.get(hand.upper);
@@ -704,9 +913,15 @@
     function handWeight(o) {
         if (o.mode === 'blend') return o.handFit;
         const clip = Animation.selected;
-        if (/^weapon\.reload(?:\.|$)/.test(clip?.name)) return 0;
-        if (clip?.name === 'weapon.unholster')
-            return o.handFit * THREE.MathUtils.smoothstep(Timeline.time, clip.length - .1, clip.length);
+        const reload = o.profile.layers.find(l => l.role === 'reload').clip;
+        if (clip?.name === reload || clip?.name?.startsWith(reload + '.')) return 0;
+        if (clip?.name === o.profile.layers.find(l => l.role === 'draw').clip) {
+            const fade = o.profile.transitions?.action;
+            const duration = fade?.seconds ?? .1;
+            const t = duration ? THREE.MathUtils.clamp(1 - (clip.length - Timeline.time) / duration, 0, 1)
+                : Number(Timeline.time >= clip.length);
+            return o.handFit * (fade?.curve === 'linear' ? t : THREE.MathUtils.smoothstep(t, 0, 1));
+        }
         return o.handFit;
     }
 
@@ -767,11 +982,12 @@
         try {
             const blend = o.mode === 'blend';
             const rotation = blend ? blendLayers(state, changed, notes)
-                : Group.all.find(group => group.name === 'roa_camera')?.mesh?.rotation;
-            const aim = blend ? o.aim : Number(['weapon.aim', 'weapon.aim_fire'].includes(Animation.selected?.name));
+                : Group.all.find(group => group.name === o.profile.sockets?.camera)?.mesh?.rotation;
+            const aimClip = o.profile.layers.find(l => l.role === 'aim').clip;
+            const aim = blend ? o.aim : Number([aimClip, 'weapon.aim_fire'].includes(Animation.selected?.name));
             updateCamera(state, rotation, aim);
             model.matrixAutoUpdate = false;
-            const groups = rigGroups();
+            const groups = rigGroups(o.profile.root);
             state.refreshBones(groups);
             model.updateMatrixWorld(true);
             const weight = handWeight(o);
@@ -914,7 +1130,7 @@
         author: 'Raiders of ARCs',
         icon: 'videocam',
         description: 'Preview Minecraft hand targets, two-bone IK, socket alignment, layer blends and camera animation in AzureLib projects.',
-        version: '1.5.0',
+        version: '1.6.0',
         min_version: '5.2.0',
         variant: 'both',
         onload() {

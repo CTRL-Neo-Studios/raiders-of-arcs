@@ -1,7 +1,10 @@
 package dev.ctrlneo.roa.foundation.animations.animators;
 
+import dev.ctrlneo.ctrlmotion.api.AnimationEvents;
+import dev.ctrlneo.ctrlmotion.api.RigProfile;
 import dev.ctrlneo.ctrlmotion.api.client.AnimationLayer;
 import dev.ctrlneo.roa.foundation.animations.controller.GunAnimatorController;
+import dev.ctrlneo.roa.foundation.client.RoaRigProfiles;
 import dev.ctrlneo.roa.foundation.data.components.GunReloadComponent;
 import dev.ctrlneo.roa.foundation.data.components.GunStateComponent;
 import dev.ctrlneo.roa.foundation.data.structures.ReloadType;
@@ -9,10 +12,13 @@ import mod.azure.azurelib.common.animation.AzAnimator;
 import mod.azure.azurelib.common.animation.controller.AzAnimationControllerContainer;
 import mod.azure.azurelib.common.animation.controller.AzBoneMask;
 
+import java.util.HashMap;
+
 /** One set per animator. Later controllers override the channels they actually key. */
 final class GunAnimationLayers<T> {
-    private static final AzBoneMask DETAILS = AzBoneMask.only("trigger", "blowback_slider");
     private final AnimationLayer<T> idle, sprint, aim, draw, fire, action;
+    private final String idleClip, sprintClip, aimClip, drawClip, fireClip, reloadClip;
+    private final RigProfile.Transition fade;
 
     private long lastStart;
     private boolean lastActive;
@@ -23,21 +29,38 @@ final class GunAnimationLayers<T> {
     private double poseAge;
     private double poseWeight;
 
-    GunAnimationLayers(AzAnimator<?, T> animator, AzAnimationControllerContainer<T> controllers) {
-        idle = new AnimationLayer<>(animator, controllers, "idle");
-        sprint = new AnimationLayer<>(animator, controllers, "sprint");
-        aim = new AnimationLayer<>(animator, controllers, "aim");
-        draw = new AnimationLayer<>(animator, controllers, "draw");
-        fire = new AnimationLayer<>(animator, controllers, "fire_controller");
-        fire.mask(DETAILS);
-        action = new AnimationLayer<>(animator, controllers, "reload");
+    GunAnimationLayers(AzAnimator<?, T> animator, AzAnimationControllerContainer<T> controllers, RigProfile profile) {
+        var layers = new HashMap<String, AnimationLayer<T>>();
+        for (var spec : profile.layers()) {
+            String role = spec.role();
+            var layer = new AnimationLayer<>(animator, controllers, role.equals("fire") ? "fire_controller" : role);
+            if (!spec.mask().isEmpty()) layer.mask(AzBoneMask.only(spec.mask()));
+            layers.put(role, layer);
+        }
+        idle = layers.get("idle");
+        sprint = layers.get("sprint");
+        aim = layers.get("aim");
+        draw = layers.get("draw");
+        fire = layers.get("fire");
+        action = layers.get("reload");
+        idleClip = profile.layer("idle").clip();
+        sprintClip = profile.layer("sprint").clip();
+        aimClip = profile.layer("aim").clip();
+        drawClip = profile.layer("draw").clip();
+        fireClip = profile.layer("fire").clip();
+        reloadClip = profile.layer("reload").clip();
+        fade = profile.transitions().getOrDefault("action", RoaRigProfiles.FADE);
+    }
+
+    private double fade(double ticks, double duration) {
+        return duration <= 0 ? 1 : fade.apply(ticks / duration);
     }
 
     void pose(T stack, float sprintWeight, float aimWeight, double fadeTicks) {
-        idle.loop(stack, "weapon.idle", 1);
-        sprint.loop(stack, "weapon.sprinting", sprintWeight);
-        aim.loop(stack, "weapon.aim", aimWeight);
-        draw.weight((1 - aimWeight) * (1 - sprintWeight) * draw.fadeOut(fadeTicks));
+        idle.loop(stack, idleClip, 1);
+        sprint.loop(stack, sprintClip, sprintWeight);
+        aim.loop(stack, aimClip, aimWeight);
+        draw.weight((1 - aimWeight) * (1 - sprintWeight) * draw.fadeOut(fadeTicks, fade));
     }
 
     float reloadWeight() {
@@ -77,7 +100,9 @@ final class GunAnimationLayers<T> {
                 poseWeight = 1;
             }
             if (!interrupted) {
-                mainClip = (sequential ? profile.getReloadState(rounds) : profile.getReloadState()).getAnimationName();
+                mainClip = reloadClip.equals("weapon.reload")
+                        ? (sequential ? profile.getReloadState(rounds) : profile.getReloadState()).getAnimationName()
+                        : sequential ? reloadClip + "." + rounds + "round" : reloadClip;
             }
             lastActive = active;
             lastStart = start;
@@ -87,18 +112,18 @@ final class GunAnimationLayers<T> {
 
         if (active) {
             poseAge = Math.max(0, age);
-            poseWeight = AnimationLayer.ease(age + GunReloadComponent.LEAD_IN_TICKS, fadeTicks);
+            poseWeight = fade(age + GunReloadComponent.LEAD_IN_TICKS, fadeTicks);
             action.sampleAt(stack, mainClip, clipStart, poseAge, duration, poseWeight);
         } else if (start != 0 && fadeTicks > 0 && age >= -GunReloadComponent.LEAD_IN_TICKS && age < fadeTicks) {
-            double remaining = AnimationLayer.ease(fadeTicks - age, fadeTicks);
+            double remaining = fade(fadeTicks - age, fadeTicks);
             action.sampleAt(stack, mainClip, clipStart, poseAge, duration, poseWeight * remaining);
         } else {
             action.stop();
         }
     }
 
-    void draw(T stack, long id, long age) {
-        // Zero means the local player has not yet selected an item.
-        if (id != 0) draw.playOnce(stack, "weapon.unholster", id, age);
+    void oneShots(T stack, AnimationEvents<String, ?> events, double now) {
+        draw.playOnce(stack, drawClip, events.latest("draw"), now);
+        fire.playOnce(stack, fireClip, events.latest("fire"), now);
     }
 }

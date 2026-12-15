@@ -1,48 +1,82 @@
 package dev.ctrlneo.roa.foundation.client;
 
+import dev.ctrlneo.ctrlmotion.api.MotionFrame;
 import dev.ctrlneo.ctrlmotion.api.client.CameraTrack;
 import dev.ctrlneo.roa.Roa;
 import dev.ctrlneo.roa.RoaConfig;
-import mod.azure.azurelib.common.model.AzBone;
+import dev.ctrlneo.roa.foundation.client.renderer.GunItemRenderer;
+import dev.ctrlneo.roa.foundation.utils.GunUtils;
+import mod.azure.azurelib.common.render.item.AzItemRendererRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.HumanoidArm;
-import net.minecraft.world.item.ItemDisplayContext;
-import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
 
-/** A root animation bone drives the local view without changing player rotation. */
+/** Evaluate the selected pose before the world camera, FOV and hand passes read it. */
 @EventBusSubscriber(modid = Roa.MODID, value = Dist.CLIENT)
 public final class ItemCameraMotion {
-    private static final CameraTrack<ItemStack> track = new CameraTrack<>();
+    private static long frameId;
+    private static MotionFrame<GunPlayback.Pose> applied;
 
-    public static void capture(ItemStack stack, ItemDisplayContext display, AzBone bone) {
-        var player = Minecraft.getInstance().player;
-        if (player == null || !player.getMainHandItem().is(stack.getItem())) return;
-        boolean right = player.getMainArm() == HumanoidArm.RIGHT;
-        if (right != (display == ItemDisplayContext.FIRST_PERSON_RIGHT_HAND)) return;
+    static void reset() { applied = null; }
 
-        track.capture(player.getMainHandItem(), bone);
+    @SubscribeEvent
+    public static void onFrame(RenderFrameEvent.Pre event) {
+        applied = null;
+        var mc = Minecraft.getInstance();
+        var player = mc.player;
+        if (player == null || mc.level == null) return;
+        float fraction = event.getPartialTick().getGameTimeDeltaPartialTick(true);
+        var state = GunAnimationStateManager.current();
+        if (state == null) {
+            // The old camera impulse can outlive the old item.
+            RecoilManager.sample(player, (double) player.tickCount + fraction);
+            return;
+        }
+        state.frames.sample(++frameId, player.tickCount, fraction, time -> {
+            float aim = state.aimWeight(time.partialTick());
+            float sprint = state.sprintWeight(time.partialTick());
+            state.events().dispatch(time.now(), action -> {
+                if (action.payload() != null) RecoilManager.add(player, action.tick(), aim, action.payload());
+            });
+            var impulse = RecoilManager.sample(player, time.now());
+            var stack = player.getMainHandItem();
+            var stats = GunUtils.getEffectiveStats(stack);
+            double zoom = MotionFrame.zoom(stats == null ? 1 : stats.fovZoomMultiplier(), aim);
+            float reload = 0;
+            var camera = MotionFrame.Rotation.ZERO;
+            if (mc.getCameraEntity() == player && mc.options.getCameraType().isFirstPerson()
+                    && !mc.options.hideGui && !player.isSpectator() && !player.isSleeping()
+                    && AzItemRendererRegistry.getOrNull(stack.getItem()) instanceof GunItemRenderer renderer) {
+                var animator = renderer.sample(player, stack, GunAnimationStateManager.selected().key().view(), time);
+                if (animator != null) {
+                    reload = animator.reloadWeight();
+                    camera = animator.camera(RoaConfig.CLIENT.cameraMotion.get().floatValue());
+                }
+            }
+            return new MotionFrame<>(time, new GunPlayback.Pose(aim, sprint, reload), camera, zoom, impulse);
+        });
     }
 
     @SubscribeEvent
     public static void onCamera(ViewportEvent.ComputeCameraAngles event) {
         var mc = Minecraft.getInstance();
-        boolean active = mc.player != null
-                && event.getCamera().getEntity() == mc.player && mc.options.getCameraType().isFirstPerson()
-                && !mc.options.hideGui && !mc.player.isSpectator() && !mc.player.isSleeping();
-        track.consume(active ? mc.player.getMainHandItem() : null, RoaConfig.CLIENT.cameraMotion.get().floatValue());
-        event.setPitch(event.getPitch() + track.pitchDegrees());
-        event.setYaw(event.getYaw() + track.yawDegrees());
-        event.setRoll(event.getRoll() + track.rollDegrees());
+        if (event.getCamera().getEntity() != mc.player || !mc.options.getCameraType().isFirstPerson()) return;
+        applied = GunAnimationStateManager.frame();
+        if (applied == null) return;
+        var rotation = applied.camera();
+        event.setPitch(event.getPitch() + rotation.pitch());
+        event.setYaw(event.getYaw() + rotation.yaw());
+        event.setRoll(event.getRoll() + rotation.roll());
     }
 
     @SubscribeEvent
     public static void onHand(RenderHandEvent event) {
-        if (event.getHand() == InteractionHand.MAIN_HAND) track.applyToHand(event.getPoseStack());
+        if (event.getHand() == InteractionHand.MAIN_HAND && applied != null && applied == GunAnimationStateManager.frame())
+            CameraTrack.applyToHand(event.getPoseStack(), applied.camera());
     }
 }

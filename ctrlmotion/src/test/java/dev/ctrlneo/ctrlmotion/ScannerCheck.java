@@ -2,6 +2,11 @@ package dev.ctrlneo.ctrlmotion;
 
 import com.google.gson.GsonBuilder;
 import dev.ctrlneo.ctrlmotion.api.ImpulseCheck;
+import dev.ctrlneo.ctrlmotion.api.MotionFrameCheck;
+import dev.ctrlneo.ctrlmotion.api.PlaybackInstances;
+import dev.ctrlneo.ctrlmotion.api.PlaybackInstances.Hand;
+import dev.ctrlneo.ctrlmotion.api.PlaybackInstances.Key;
+import dev.ctrlneo.ctrlmotion.api.RigProfileCheck;
 import dev.ctrlneo.ctrlmotion.api.PoseBlend;
 import dev.ctrlneo.ctrlmotion.api.client.AnimationLayer;
 import dev.ctrlneo.ctrlmotion.api.client.CameraTrack;
@@ -14,8 +19,11 @@ import mod.azure.azurelib.common.animation.parse.AzKeyframesAdapter;
 import mod.azure.azurelib.common.animation.primitive.*;
 import mod.azure.azurelib.common.model.*;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemDisplayContext;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 /** Tiny independent consumer, using no host classes, resources or controller names. */
 public final class ScannerCheck extends AzAnimator<String, String> {
@@ -89,13 +97,31 @@ public final class ScannerCheck extends AzAnimator<String, String> {
         near(blend.sample(1), 0);
 
         ImpulseCheck.run();
+        MotionFrameCheck.run();
+        RigProfileCheck.run();
         SocketCheck.run();
         HandFittingCheck.run();
-        var left = new ScannerCheck();
-        var right = new ScannerCheck();
+        var released = new ArrayList<Key>();
+        var instances = new PlaybackInstances<ScannerCheck>((key, state) -> {
+            state.scan.stop();
+            released.add(key);
+        });
+        var rig = ResourceLocation.parse("example:scanner");
+        var holder = UUID.randomUUID();
+        var item = UUID.randomUUID();
+        var view = ItemDisplayContext.FIRST_PERSON_RIGHT_HAND;
+        var main = new Key(rig, holder, item, Hand.MAIN, view);
+        var off = new Key(rig, holder, item, Hand.OFF, view);
+        var a = instances.acquire(main, ScannerCheck::new);
+        var b = instances.acquire(off, ScannerCheck::new);
+        var left = a.state();
+        var right = b.state();
+        if (a != instances.acquire(main, ScannerCheck::new) || left == right)
+            throw new AssertionError("Unstable playback identity");
         for (int i = 0; i < 12; ++i) {
-            left.sample(.5f);
-            right.sample(1);
+            a.update(i, (state, elapsed) -> state.sample(.5f));
+            b.update(i, (state, elapsed) -> state.sample(1));
+            if (a.update(i, (state, elapsed) -> state.sample(0))) throw new AssertionError("Duplicate update");
         }
         near(Math.toDegrees(left.dial.getRotZ()), 30);
         near(Math.toDegrees(right.dial.getRotZ()), 60);
@@ -123,5 +149,30 @@ public final class ScannerCheck extends AzAnimator<String, String> {
         left.animate("scanner", 0);
         near(left.scan.activeWeight(), 0);
         near(right.scan.activeWeight(), 1);
+
+        var copy = new Key(rig, holder, UUID.randomUUID(), Hand.MAIN, view);
+        var remote = new Key(rig, UUID.randomUUID(), item, Hand.MAIN, view);
+        var preview = new Key(rig, holder, item, Hand.MAIN, ItemDisplayContext.GUI);
+        for (var key : List.of(copy, remote, preview)) {
+            if (instances.acquire(key, ScannerCheck::new).state() == left)
+                throw new AssertionError("Shared clock for " + key);
+        }
+        if (a.update(8, (state, elapsed) -> state.sample(0))) throw new AssertionError("Stale tick");
+        instances.identify(a, UUID.randomUUID());
+        if (instances.find(main) != null || instances.find(a.key()) != a || a.state() != left)
+            throw new AssertionError("Lost state on identity sync");
+        if (!a.update(15, (state, elapsed) -> near(elapsed, 4))) throw new AssertionError("Lost tick");
+        instances.release(b);
+        var replacement = instances.acquire(off, ScannerCheck::new);
+        instances.release(b);
+        if (b.update(50, (state, elapsed) -> state.sample(1)) || !b.released() || b.id() == replacement.id()
+                || instances.find(off) != replacement || released.size() != 1)
+            throw new AssertionError("Stale session affected a new selection");
+        instances.releaseHolder(holder);
+        if (!a.released() || instances.find(remote) == null || released.size() != 5)
+            throw new AssertionError("Holder cleanup affected another holder");
+        instances.clear();
+        instances.clear();
+        if (instances.find(remote) != null || released.size() != 6) throw new AssertionError("Incomplete disconnect");
     }
 }

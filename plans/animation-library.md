@@ -49,13 +49,13 @@ The last two cases change only the version metadata of test copies. They exercis
 
 The module owns its [build script](../ctrlmotion/build.gradle), loader metadata, entry point, tests and publication. The root Gradle properties define `ctrlmotion_version` separately from `mod_version`. Library-owned resources belong under `assets/ctrlmotion/`. RoA keeps its registry IDs, asset paths, saves and `roa-client.toml`.
 
-The dependency direction is **RoA → CtrlMotion → AzureLib**. RoA also uses AzureLib directly for existing controllers and dispatch. Keep AzureLib external and declare it in both mods' loader metadata while both import it. RoA declares a required dependency on `ctrlmotion`. The library has no dependency on RoA. Start with both mods present on both sides and isolate all rendering behind a physical-client entry point. A dedicated server must load the common API without resolving Minecraft client classes. See [NeoForge 1.21.1 mod files and entry points](https://docs.neoforged.net/docs/1.21.1/gettingstarted/modfiles/).
+The dependency direction is **RoA → CtrlMotion → AzureLib**. RoA also uses AzureLib directly for item controllers and rendering. Keep AzureLib external and declare it in both mods' loader metadata while both import it. RoA declares a required dependency on `ctrlmotion`. The library has no dependency on RoA. Start with both mods present on both sides and isolate all rendering behind a physical-client entry point. A dedicated server must load the common API without resolving Minecraft client classes. See [NeoForge 1.21.1 mod files and entry points](https://docs.neoforged.net/docs/1.21.1/gettingstarted/modfiles/).
 
 ## What moves
 
 | Current code | Library responsibility | RoA responsibility |
 | --- | --- | --- |
-| `PoseBlend`, `AdsStateManager`, `GunAnimationStateManager` | Time-based blending, reversal, sampling and per-instance state | Input intent, item stats, config values and selection changes |
+| `PoseBlend`, `PlaybackInstances`, `GunPlayback`, `GunAnimationStateManager` | Time-based blending, reversal, sampling and per-instance state | Input intent, item stats, config values and selection changes |
 | `GunAnimationLayers`, `GunAzItemAnimator` | Ordered layers, masks, fades, clip lookup and AzureLib clock correction | Clip names, channel masks, action priorities, controller IDs and item profiles |
 | `GunModelRenderer`, `GunItemRenderer` | Animated socket transforms and weighted alignment | Renderer registration, asset locations, active attachment selection and fallback pose |
 | `RecoilManager`, `ItemCameraMotion` | Independent impulse curves, camera track sampling and composition | Event acceptance, strength, accessibility policy and applying changes to player look |
@@ -65,9 +65,23 @@ Leave the Blockbench plugin and keyframe sorting task with RoA initially. Extrac
 
 ## Small public API
 
-The common API in `dev.ctrlneo.ctrlmotion.api` contains `RigDefinition`, `PoseBlend` and `ImpulseTrack`. The client adapters in `api.client` are `AnimationLayer`, `MotionItemRenderer` and `CameraTrack`. Only RoA installs its input and rendering hooks. The library registers no global animation handlers.
+The common API in `dev.ctrlneo.ctrlmotion.api` contains `RigDefinition`, `RigProfile`, `RigProfileJson`, `RigRegistry`, `PoseBlend`, `SocketBinding` and `ImpulseTrack`. The client adapters include `RigResources`, `AnimationLayer`, `MotionItemRenderer`, `HandFitting` and `CameraTrack`. Only RoA installs its input and rendering hooks. The library registers no global animation handlers.
 
-RoA creates an immutable definition in `GunAzItemAnimator.defaultRig` and passes it to both the renderer and animator. It still declares its ordered layers and clip policy in `GunAnimationLayers`. The following contract describes the longer-term API, including a shared registration mechanism and lifecycle management that remain open.
+**Rig registration is implemented.** A consumer creates a `RigRegistry` during setup and calls `register(fallback)` once per resource ID. Keep the returned handle for the renderer. Read `handle.get()` when constructing a playback instance. Register one `RigResources` client listener with host validation and error callbacks. See [RoA's registration](../src/main/java/dev/ctrlneo/roa/foundation/client/RoaRigProfiles.java) and the [independent scanner check](../ctrlmotion/src/test/java/dev/ctrlneo/ctrlmotion/api/RigProfileCheck.java).
+
+Profiles are immutable. Unchanged data retains its identity across reloads. A changed profile causes RoA to replace the affected cached animator on the next draw. The pose weights remain attached to the held item.
+
+**Playback lifetimes are implemented.** [PlaybackInstances](../ctrlmotion/src/main/java/dev/ctrlneo/ctrlmotion/api/PlaybackInstances.java) belongs to the consumer and takes a cleanup callback. Call `acquire` with the rig ID, holder UUID, item UUID, hand and display context. Use `Hand.NONE` and a host-owned holder UUID for an independent preview. Each live instance owns its state and a unique selection ID within that registry.
+
+- Submit logical updates through `instance.update(tick, ...)` on the game thread. The first update supplies one elapsed tick. Later updates supply the elapsed difference and skip duplicates or older ticks. Use a monotonic tick counter. Sample state directly during render passes.
+- Use `identify` when a temporary stack receives its permanent ID. It preserves state and the last update tick. The host retires any cache entries keyed by the temporary ID.
+- Release the instance on removal. Use `releaseHolder` when a holder leaves or `clear` when the world closes. Releasing a stale reference cannot remove a newer instance for the same key.
+
+**Animation events and frame sampling are implemented.** Each playback owns [AnimationEvents](../ctrlmotion/src/main/java/dev/ctrlneo/ctrlmotion/api/AnimationEvents.java) and a [MotionFrame.Sampler](../ctrlmotion/src/main/java/dev/ctrlneo/ctrlmotion/api/MotionFrame.java). Hosts choose channel IDs, payloads and an immutable pose type. No game event handlers or networking are installed by the library.
+
+- Submit a sequence number that increases within the channel and a local timestamp in ticks. Dispatch once at the start of frame evaluation. The queue skips duplicates, holds future events and preserves submission order at equal timestamps. A layer can read the latest delivered event to resume an unfinished clip on a replacement animator.
+- Sample a frame with a new frame number, a logical tick and a fractional tick. The first evaluation fixes the pose, camera rotation in degrees, FOV scale and procedural impulse. All passes requesting that frame receive the same result. Clear both objects on release.
+- With AzureLib, use [ItemPoseSampler](../ctrlmotion/src/main/java/dev/ctrlneo/ctrlmotion/api/client/ItemPoseSampler.java) to evaluate the cached first-person animator and [FrameAnimationTimer](../ctrlmotion/src/main/java/dev/ctrlneo/ctrlmotion/api/client/FrameAnimationTimer.java) to drive clips from game time. Read the animated socket transforms from the same private model and skip the second animation update during drawing. The host applies the visual and player-look offsets separately.
 
 1. A consumer registers a **rig definition** under its own resource ID, such as `roa:kettle`. It supplies the asset locations, layer order, masks, clip bindings and optional socket names. Reject duplicate IDs and report missing required bindings with the rig ID.
 2. A **playback instance** holds mutable state for one holder, item instance, hand and view. Two identical stacks, an inventory preview and a remote player must never share a clock. The consumer supplies identity and lifecycle signals.
@@ -75,7 +89,7 @@ RoA creates an immutable definition in `GunAzItemAnimator.defaultRig` and passes
 4. Return the evaluated pose, socket transforms and camera offsets to the host. Only the host decides whether an offset affects the view, player look or neither. The library sends no packets and registers no keybinds.
 5. Release playback on removal or disconnect. Invalidate cached model and bone references on resource reload. A missing optional socket leaves the authored pose intact.
 
-Map semantic roles such as `aim` and `camera` to the existing `roa_aim` and `roa_camera` groups in the RoA profile. Keep `weapon.*` clip names, the local `reload` layer and the `fire_controller` dispatch ID there too. A separate mod should be able to animate a handheld scanner with different names. Let the Blockbench preview read the same bindings when it gains profile support, with the current defaults for older projects.
+The [RoA profiles](../README.md#rig-profiles) supply the asset names, layer order, masks, transitions, sockets and hand bindings shared with Blockbench. RoA owns the six roles, the local reload policy and the `fire_controller` layer ID. Other consumers can define different roles.
 
 ## Building and distributing
 

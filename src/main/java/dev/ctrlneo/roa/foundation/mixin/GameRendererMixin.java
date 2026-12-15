@@ -4,11 +4,8 @@ import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.WrapWithCondition;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
-import dev.ctrlneo.roa.foundation.client.AdsStateManager;
 import dev.ctrlneo.roa.foundation.client.GunAnimationStateManager;
-import dev.ctrlneo.roa.foundation.data.components.GunStatsComponent;
 import dev.ctrlneo.roa.foundation.items.GunItem;
-import dev.ctrlneo.roa.foundation.utils.GunUtils;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
@@ -34,30 +31,13 @@ public class GameRendererMixin {
      */
     @ModifyReturnValue(method = "getFov", at = @At("RETURN"))
     private double modifyFovForADS(double originalFov, Camera camera, float partialTicks, boolean useFovSetting) {
-        if (!minecraft.options.getCameraType().isFirstPerson() || !(camera.getEntity() instanceof Player player)) {
+        if (!minecraft.options.getCameraType().isFirstPerson() || !(camera.getEntity() instanceof Player player)
+                || player != minecraft.player) {
             return originalFov;
         }
 
-        ItemStack mainHandStack = player.getMainHandItem();
-        if (!(mainHandStack.getItem() instanceof GunItem)) {
-            return originalFov;
-        }
-
-        // Get INTERPOLATED ADS progress using partial ticks - this is the key!
-        float adsProgress = AdsStateManager.weight(partialTicks);
-
-        if (adsProgress <= 0.0f) {
-            return originalFov;
-        }
-
-        // Get gun's FOV zoom multiplier from stats (per-gun customizable!)
-        GunStatsComponent stats = GunUtils.getEffectiveStats(mainHandStack);
-        double fovZoomMultiplier = stats != null ? stats.fovZoomMultiplier() : 1.0;
-        
-        // Calculate target FOV
-        double targetFov = originalFov * fovZoomMultiplier;
-
-        return Mth.lerp(adsProgress, originalFov, targetFov);
+        var frame = GunAnimationStateManager.frame();
+        return frame == null ? originalFov : originalFov * frame.fovScale();
     }
 
     @WrapWithCondition(
@@ -98,7 +78,8 @@ public class GameRendererMixin {
             return true;
         }
 
-        return AdsStateManager.weight(tickDelta) <= 0.0f;
+        var frame = GunAnimationStateManager.frame();
+        return frame == null || frame.pose().aim() <= 0;
     }
 
     @Unique
@@ -111,8 +92,8 @@ public class GameRendererMixin {
         float walkSpeed = -(player.walkDist + walkDistance * tickDelta);
         float bob = Mth.lerp(tickDelta, player.oBob, player.bob);
 
-        float bobIntensity = .25f * (1 - AdsStateManager.weight(tickDelta))
-                * (1 - GunAnimationStateManager.sprintWeight(tickDelta));
+        var frame = GunAnimationStateManager.frame();
+        float bobIntensity = frame == null ? .25f : .25f * (1 - frame.pose().aim()) * (1 - frame.pose().sprint());
 
         poseStack.translate(
                 Mth.sin(walkSpeed * (float) Math.PI) * bob * 0.5f * bobIntensity,

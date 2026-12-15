@@ -21,6 +21,8 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
 @EventBusSubscriber(modid = "roa", value = Dist.CLIENT)
@@ -28,71 +30,56 @@ public class ClientTickHandler {
 
     @SubscribeEvent
     public static void onClientTick(PlayerTickEvent.Post event) {
-        if (!(event.getEntity() instanceof LocalPlayer)) {
-            return;
-        }
-
+        if (!(event.getEntity() instanceof LocalPlayer player)) return;
         Minecraft mc = Minecraft.getInstance();
-        LocalPlayer player = mc.player;
+        if (player != mc.player) return;
 
-        if (player == null) {
-            return;
-        }
+        var previous = GunAnimationStateManager.selected();
+        boolean changed = GunAnimationStateManager.sync(player);
+        if (changed && previous != null && previous.state().aiming)
+            RoaPackets.sendToServer(new AimDownSightsPacket(InteractionHand.MAIN_HAND, false));
+        var active = GunAnimationStateManager.selected();
+        if (active == null) return;
 
         ItemStack mainHandStack = player.getMainHandItem();
-        if (!(mainHandStack.getItem() instanceof GunItem gunItem)) {
-            resetHeldItem();
-            return;
-        }
-
-        int slot = player.getInventory().selected;
-        if (player != previousPlayer || slot != previousSlot || previousGun != gunItem) {
-            resetHeldItem();
-            previousPlayer = player;
-            previousSlot = slot;
-            previousGun = gunItem;
-            GunAnimationStateManager.draw(player.level().getGameTime());
-            triggerUnholster(mainHandStack, player);
-        }
-
-        // Update ADS transition speed
-        GunStatsComponent stats = GunUtils.getEffectiveStats(mainHandStack);
-        if (stats != null) {
-            AdsStateManager.setTransitionSpeed(stats.adsSpeed() * RoaConfig.CLIENT.aimBlendScale.get().floatValue());
-        }
+        if (changed) triggerUnholster(mainHandStack, player);
 
         checkUnholsterCompletion(mainHandStack, player);
         handleKeybinds(player);
         var state = mainHandStack.get(RoaDataComponents.GUN_STATE.get());
         boolean reloading = state != null && state.isReloading();
-        if (AdsStateManager.isPlayerAiming() && (reloading ||
+        if (GunAnimationStateManager.isPlayerAiming() && (reloading ||
                 (!RoaConfig.CLIENT.toggleAds.get() && !RoaKeybinds.AIM_DOWN_SIGHTS.isDown()))) {
             setAiming(false);
         }
-        AdsStateManager.updateAdsProgress();
-        GunAnimationStateManager.tick(player.isSprinting() && player.onGround()
-                && !AdsStateManager.isPlayerAiming() && !reloading, RoaConfig.CLIENT.sprintBlendSeconds.get());
+        active.update(player.tickCount, (pose, elapsed) -> {
+            var transitions = RoaRigProfiles.transitions(active.key().rig());
+            var aim = transitions.getOrDefault("aim", RoaRigProfiles.DAMPED);
+            var sprint = transitions.getOrDefault("sprint", RoaRigProfiles.DAMPED);
+            var stats = GunUtils.getEffectiveStats(mainHandStack);
+            boolean running = player.isSprinting() && player.onGround() && !pose.aiming && !reloading;
+            pose.advance(elapsed, pose.aiming, running,
+                    aim.duration(stats == null ? .2 : stats.adsSpeed()) * RoaConfig.CLIENT.aimBlendScale.get(), aim,
+                    sprint.duration(RoaConfig.CLIENT.sprintBlendSeconds.get()), sprint);
+        });
         handleAutomaticFire(mc, mainHandStack);
     }
 
-    private static LocalPlayer previousPlayer;
-    private static GunItem previousGun;
-    private static int previousSlot;
-
-    private static void setAiming(boolean aiming) {
-        if (aiming == AdsStateManager.isPlayerAiming()) return;
-        AdsStateManager.setAiming(aiming);
-        RoaPackets.sendToServer(new AimDownSightsPacket(InteractionHand.MAIN_HAND, aiming));
+    @SubscribeEvent
+    public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+        GunAnimationStateManager.clear();
     }
 
-    private static void resetHeldItem() {
-        if (previousGun == null) return;
-        setAiming(false);
-        AdsStateManager.reset();
-        RecoilManager.releaseItem();
-        GunAnimationStateManager.reset();
-        previousGun = null;
-        previousPlayer = null;
+    @SubscribeEvent
+    public static void onUnload(LevelEvent.Unload event) {
+        if (event.getLevel().isClientSide()) GunAnimationStateManager.clear();
+    }
+
+    private static void setAiming(boolean aiming) {
+        var pose = GunAnimationStateManager.current();
+        if (pose == null || aiming == pose.aiming) return;
+        pose.aiming = aiming;
+        RoaPackets.sendToServer(new AimDownSightsPacket(InteractionHand.MAIN_HAND, aiming));
     }
 
     private static void triggerUnholster(ItemStack gunStack, LocalPlayer player) {
@@ -164,7 +151,7 @@ public class ClientTickHandler {
 
                 if (toggleAds) {
                     // Toggle mode - flip the state
-                    newAiming = !AdsStateManager.isPlayerAiming();
+                    newAiming = !GunAnimationStateManager.isPlayerAiming();
                 } else {
                     // Hold mode - always set to true on press
                     newAiming = true;

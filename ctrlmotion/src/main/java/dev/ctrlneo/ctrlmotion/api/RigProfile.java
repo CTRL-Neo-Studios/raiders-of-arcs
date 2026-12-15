@@ -1,0 +1,105 @@
+package dev.ctrlneo.ctrlmotion.api;
+
+import net.minecraft.world.phys.Vec3;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
+/** Immutable profile. Role names and gameplay semantics belong to the consumer. */
+public record RigProfile(RigDefinition rig, List<Layer> layers, Map<String, Transition> transitions,
+                         Map<String, Hand> hands, SocketBinding aimSocket) {
+    public RigProfile {
+        Objects.requireNonNull(rig);
+        layers = List.copyOf(layers);
+        transitions = Map.copyOf(transitions);
+        hands = Map.copyOf(hands);
+        var roles = new HashSet<String>();
+        for (var layer : layers) {
+            if (!roles.add(layer.role())) throw new IllegalArgumentException(rig.id() + " duplicate layer " + layer.role());
+        }
+        if (roles.isEmpty()) throw new IllegalArgumentException(rig.id() + " needs at least one layer");
+        if (aimSocket != null && !aimSocket.isValid()) throw new IllegalArgumentException(rig.id() + " invalid aim_socket");
+    }
+
+    public record Layer(String role, String clip, List<String> mask, boolean optional) {
+        public Layer {
+            mask = List.copyOf(mask);
+            if (role.isBlank() || clip.isBlank() || mask.stream().anyMatch(String::isBlank))
+                throw new IllegalArgumentException("Blank layer role, clip or mask");
+        }
+    }
+
+    public enum Curve { LINEAR, SMOOTHSTEP }
+
+    /** An omitted duration inherits the host's settings. */
+    public record Transition(Double seconds, Curve curve) {
+        public Transition {
+            if (seconds != null && (!Double.isFinite(seconds) || seconds < 0 || seconds > 60))
+                throw new IllegalArgumentException("Transition seconds must be within 0..60");
+            Objects.requireNonNull(curve);
+        }
+
+        public double duration(double fallback) {
+            return seconds == null ? fallback : seconds;
+        }
+
+        public double apply(double progress) {
+            double t = Math.clamp(progress, 0, 1);
+            return curve == Curve.LINEAR ? t : t * t * (3 - 2 * t);
+        }
+    }
+
+    /** arm is either the rigid bone or the upper segment. Wrist is local, pole is in model space. */
+    public record Hand(String target, String arm, String forearm, Vec3 wrist, Vec3 pole, double strength) {
+        public Hand {
+            if (target.isBlank() || arm.isBlank() || target.equals(arm) || !finite(wrist)
+                    || !Double.isFinite(strength) || strength < 0 || strength > 1)
+                throw new IllegalArgumentException("Invalid hand binding, wrist or strength");
+            if (forearm != null && (forearm.isBlank() || forearm.equals(arm) || forearm.equals(target)
+                    || wrist.lengthSqr() == 0 || !finite(pole)))
+                throw new IllegalArgumentException("Two-bone fitting requires distinct segments, a wrist and a pole");
+        }
+
+        private static boolean finite(Vec3 value) {
+            return value != null && value.toVector3f().isFinite();
+        }
+    }
+
+    public Layer layer(String role) {
+        for (var layer : layers) if (layer.role().equals(role)) return layer;
+        throw new IllegalArgumentException(rig.id() + " missing layer " + role);
+    }
+
+    /** Validate declared bindings against the model and clip file before publishing the profile. */
+    public void validate(Map<String, String> parents, Set<String> clips) {
+        require(parents.containsKey(rig.root()), "missing root " + rig.root());
+        for (var layer : layers) {
+            require(layer.optional() || clips.contains(layer.clip()), "missing clip " + layer.clip());
+            for (var bone : layer.mask()) require(parents.containsKey(bone), "missing mask bone " + bone);
+        }
+        for (var name : rig.sockets().values()) require(parents.containsKey(name), "missing socket " + name);
+        if (aimSocket != null) require(descends(parents, aimSocket.bone(), rig.root()), "invalid aim_socket bone");
+        for (var hand : hands.values()) {
+            require(descends(parents, hand.arm(), rig.root()), "invalid arm " + hand.arm());
+            require(descends(parents, hand.target(), rig.root()) && !descends(parents, hand.target(), hand.arm()),
+                    "missing or dependent target " + hand.target());
+            if (hand.forearm() != null)
+                require(descends(parents, hand.forearm(), hand.arm()), "invalid forearm " + hand.forearm());
+        }
+    }
+
+    public static boolean descends(Map<String, String> parents, String bone, String root) {
+        for (int i = 0; i < parents.size() && bone != null && parents.containsKey(bone); i++) {
+            if (bone.equals(root)) return true;
+            bone = parents.get(bone);
+        }
+        return false;
+    }
+
+    private void require(boolean valid, String error) {
+        if (!valid) throw new IllegalArgumentException(rig.id() + " " + error);
+    }
+}

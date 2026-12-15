@@ -1,13 +1,14 @@
 package dev.ctrlneo.motionprobe;
 
 import com.mojang.logging.LogUtils;
+import dev.ctrlneo.ctrlmotion.api.PlaybackInstances;
 import dev.ctrlneo.roa.RoaConfig;
 import dev.ctrlneo.roa.foundation.RoaDataComponents;
 import dev.ctrlneo.roa.foundation.RoaItems;
 import dev.ctrlneo.roa.foundation.RoaKeybinds;
 import dev.ctrlneo.roa.foundation.animations.animators.GunAzItemAnimator;
-import dev.ctrlneo.roa.foundation.client.AdsStateManager;
 import dev.ctrlneo.roa.foundation.client.GunAnimationStateManager;
+import dev.ctrlneo.roa.foundation.utils.GunUtils;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
 import mod.azure.azurelib.common.animation.cache.AzIdentifiableItemStackAnimatorCache;
@@ -23,6 +24,7 @@ import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.client.event.RenderPlayerEvent;
 
@@ -49,6 +51,8 @@ final class PeerClient {
     private static long previousStart;
     private static double previousTick;
     private static String last = "";
+    private static PlaybackInstances.Instance<?> lastPlayback;
+    private static boolean sawCamera, sawZoom, sawImpulse, sawDetail;
     private static final long deadline = System.nanoTime() + 110_000_000_000L;
 
     static boolean sprinting() {
@@ -76,6 +80,13 @@ final class PeerClient {
     }
 
     static void camera(float pitch, float yaw, float roll) {
+        var sample = GunAnimationStateManager.frame();
+        if (OWNER && sample != null) {
+            var rotation = sample.camera();
+            if (Math.abs(rotation.pitch() - pitch) > .0001 || Math.abs(rotation.yaw() - yaw) > .0001
+                    || Math.abs(rotation.roll() - roll) > .0001) poseError = "Camera pass used a different sample";
+            sawCamera |= Math.abs(roll) + Math.abs(yaw) + Math.abs(pitch) > .001;
+        }
         if (!checkingCamera || cameraChecked) return;
         require(pitch == 0 && yaw == 0 && roll == 0, "Camera offset remained after deselection");
         cameraChecked = true;
@@ -117,7 +128,10 @@ final class PeerClient {
             return;
         }
         if (checkingCamera) {
-            if (cameraChecked) finish(mc);
+            if (cameraChecked) {
+                require(lastPlayback != null && lastPlayback.released(), "Playback retained after deselection");
+                finish(mc);
+            }
             return;
         }
         if (mc.screen != null) return;
@@ -152,6 +166,7 @@ final class PeerClient {
         if (frame == 0 && round == 1 && OWNER && PeerRun.read("delay").isEmpty()) return;
         if (frame == 90 && round == 1 && OWNER && PeerRun.read("detached").isEmpty()) return;
         frame++;
+        if (frame == 10 || frame == 66 || frame == 78 || frame == 89) checkPlayback(mc, owner.getMainHandItem());
         trace(owner.getMainHandItem(), mc.level.getGameTime());
         if (OWNER) drive(mc);
         if (round == 1 && !OWNER && frame == 90) {
@@ -173,6 +188,8 @@ final class PeerClient {
             require(copies.size() == 2, "Expected two item identities: " + copies);
             require(actions.size() == 2 * (round + 1), "Missing action: " + actions);
             if (OWNER) {
+                require(sawCamera && sawZoom, "Missing camera or FOV sample");
+                require(sawImpulse && sawDetail, "Missing event impulse " + sawImpulse + " or detail " + sawDetail);
                 require(played.equals(actions), "Missing first-person playback: " + played + " vs " + actions);
                 if (round == 0) require(sawEntrance && sawExit, "Missing entrance or exit playback");
             } else {
@@ -182,6 +199,23 @@ final class PeerClient {
             String summary = copies + " " + actions;
             PeerRun.signal(PeerRun.ROLE + (round == 0 ? "Complete" : "Final"), summary);
         }
+    }
+
+    private static void checkPlayback(Minecraft mc, ItemStack stack) {
+        var display = mc.player.getMainArm() == HumanoidArm.RIGHT
+                ? ItemDisplayContext.FIRST_PERSON_RIGHT_HAND : ItemDisplayContext.FIRST_PERSON_LEFT_HAND;
+        var active = GunAnimationStateManager.mainView(stack, display);
+        require(GunAnimationStateManager.mainView(stack, ItemDisplayContext.GUI) == null, "GUI used held playback");
+        if (!OWNER) {
+            require(active == null, "Observer inherited owner's playback");
+            return;
+        }
+        require(active != null && active.key().holder().equals(mc.player.getUUID()), "Wrong playback owner");
+        require(active == GunAnimationStateManager.mainView(stack.copy(), display), "Slot sync lost playback");
+        if (frame == 66) require(lastPlayback == active, "Playback restarted during action");
+        if (frame == 78 || frame == 89)
+            require(lastPlayback != active && lastPlayback.released(), "Selection retained previous playback");
+        lastPlayback = active;
     }
 
     private static void finish(Minecraft mc) {
@@ -209,6 +243,23 @@ final class PeerClient {
     private static int captured;
 
     static void captureFrame() {
+        var sample = GunAnimationStateManager.frame();
+        if (OWNER && sample != null && !finished) {
+            var stack = Minecraft.getInstance().player.getMainHandItem();
+            var animator = AzIdentifiableItemStackAnimatorCache.getInstance().getOrNull(stack, AzItemAnimatorView.FIRST_PERSON);
+            if (!(animator instanceof GunAzItemAnimator gun) || !gun.sampledAt(sample.time())) {
+                poseError = "Hand pose did not use the active frame";
+                return;
+            }
+            if (!gun.camera(RoaConfig.CLIENT.cameraMotion.get().floatValue()).equals(sample.camera()))
+                poseError = "Camera bone changed during hand pass";
+            var stats = GunUtils.getEffectiveStats(stack);
+            double expected = 1 + (stats.fovZoomMultiplier() - 1) * sample.pose().aim();
+            if (Math.abs(expected - sample.fovScale()) > .00001) poseError = "Pose and zoom differ";
+            sawZoom |= sample.fovScale() < .99;
+            sawImpulse |= sample.impulse().itemPitch() != 0 && sample.impulse().cameraPitch() != 0;
+            sawDetail |= !gun.getAnimationControllerContainer().getOrNull("fire_controller").stateMachine().isStopped();
+        }
         if (finished || frame == captured || round != 0) return;
         String name = OWNER ? switch (frame) {
             case 36 -> "aim-front";
@@ -260,7 +311,7 @@ final class PeerClient {
         var controller = animator == null ? null : animator.getAnimationControllerContainer().getOrNull("reload");
         String action = controller == null ? "missing" : controller.stateMachine().isStopped() ? "stopped"
                 : controller.currentAnimation() == null ? "pending" : controller.currentAnimation().animation().name();
-        boolean aiming = OWNER ? AdsStateManager.isPlayerAiming() : stack.has(RoaDataComponents.AIMING.get());
+        boolean aiming = OWNER ? GunAnimationStateManager.isPlayerAiming() : stack.has(RoaDataComponents.AIMING.get());
         if ("weapon.reload".equals(action) && controller.weight() > 0 && controller.weight() < 1) {
             sawEntrance |= controller.sampleTick() < .01;
             sawExit |= controller.sampleTick() >= controller.currentAnimation().animation().length() - .01;
@@ -297,7 +348,7 @@ final class PeerClient {
             if (OWNER) {
                 require(animator instanceof GunAzItemAnimator gun && gun.reloadWeight() == 0
                         && "stopped".equals(action), "Held action " + action);
-                require(AdsStateManager.weight(1) == 0, "Stale aim blend");
+                require(GunAnimationStateManager.aimWeight(1) == 0, "Stale aim blend");
             }
             recovered = true;
         }

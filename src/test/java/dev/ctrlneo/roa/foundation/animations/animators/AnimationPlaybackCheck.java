@@ -2,9 +2,14 @@ package dev.ctrlneo.roa.foundation.animations.animators;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import dev.ctrlneo.roa.foundation.client.AdsStateManager;
-import dev.ctrlneo.roa.foundation.client.GunAnimationStateManager;
+import com.google.gson.JsonParser;
+import dev.ctrlneo.ctrlmotion.api.AnimationEvents;
+import dev.ctrlneo.ctrlmotion.api.RigProfile;
+import dev.ctrlneo.ctrlmotion.api.RigProfileJson;
+import dev.ctrlneo.ctrlmotion.api.client.RigResources;
 import dev.ctrlneo.roa.foundation.animations.controller.guns.KettleGunAnimatorController;
+import dev.ctrlneo.roa.foundation.client.GunPlayback;
+import dev.ctrlneo.roa.foundation.client.RoaRigProfiles;
 import dev.ctrlneo.roa.foundation.data.components.GunReloadComponent;
 import dev.ctrlneo.roa.foundation.data.components.GunStateComponent;
 import dev.ctrlneo.roa.foundation.data.structures.ReloadType;
@@ -28,6 +33,7 @@ public final class AnimationPlaybackCheck extends AzAnimator<String, String> {
     private double tick;
     private AzBakedAnimations data;
     private GunAnimationLayers<String> layers;
+    private RigProfile loaded;
 
     @Override
     public AzAnimationTimer createAzAnimationTimer(AzAnimatorConfig config) {
@@ -39,7 +45,7 @@ public final class AnimationPlaybackCheck extends AzAnimator<String, String> {
 
     @Override
     public void registerControllers(AzAnimationControllerContainer<String> controllers) {
-        layers = new GunAnimationLayers<>(this, controllers);
+        layers = new GunAnimationLayers<>(this, controllers, loaded);
     }
 
     @Override public ResourceLocation getAnimationLocation(String item) { return null; }
@@ -47,22 +53,17 @@ public final class AnimationPlaybackCheck extends AzAnimator<String, String> {
     @Override protected void preAnimationSetup(String item, double time, float partialTick) {}
 
     public static void main(String[] args) throws Exception {
-        AdsStateManager.setTransitionSpeed(.2f);
-        AdsStateManager.setAiming(true);
-        for (int i = 0; i < 2; i++) {
-            AdsStateManager.updateAdsProgress();
-            GunAnimationStateManager.tick(true, .2);
-        }
-        float atTurn = AdsStateManager.weight(1);
-        float before = AdsStateManager.weight(.999f);
-        near(GunAnimationStateManager.sprintWeight(1), atTurn);
-        AdsStateManager.setAiming(false);
-        AdsStateManager.updateAdsProgress();
-        GunAnimationStateManager.tick(false, .2);
-        near(AdsStateManager.weight(0), atTurn);
-        near(AdsStateManager.weight(.001f) - atTurn, atTurn - before);
-        near(AdsStateManager.weight(1), GunAnimationStateManager.sprintWeight(1));
-        if (AdsStateManager.weight(1) >= atTurn) throw new AssertionError("No reversal");
+        var pose = new GunPlayback(true);
+        var curve = RoaRigProfiles.DAMPED;
+        for (int i = 0; i < 2; i++) pose.advance(1, true, true, .2, curve, .2, curve);
+        float atTurn = pose.aimWeight(1);
+        float before = pose.aimWeight(.999f);
+        near(pose.sprintWeight(1), atTurn);
+        pose.advance(1, false, false, .2, curve, .2, curve);
+        near(pose.aimWeight(0), atTurn);
+        near(pose.aimWeight(.001f) - atTurn, atTurn - before);
+        near(pose.aimWeight(1), pose.sprintWeight(1));
+        if (pose.aimWeight(1) >= atTurn) throw new AssertionError("No reversal");
         var gson = new GsonBuilder()
                 .registerTypeAdapter(AzBakedAnimations.class, new AzBakedAnimationsAdapter())
                 .registerTypeAdapter(AzKeyframes.class, new AzKeyframesAdapter()).create();
@@ -72,6 +73,7 @@ public final class AnimationPlaybackCheck extends AzAnimator<String, String> {
             if (!sampled.equals(reference)) throw new AssertionError(rig + " differs from dispatched playback");
         }
         new AnimationPlaybackCheck().checkLayers(gson);
+        new AnimationPlaybackCheck().checkCustomLayers(gson);
     }
 
     private static void near(double actual, double expected) {
@@ -82,6 +84,21 @@ public final class AnimationPlaybackCheck extends AzAnimator<String, String> {
 
     private String checkRig(Gson gson, String name, boolean dispatched) throws Exception {
         var rig = GunAzItemAnimator.defaultRig(name);
+        try (var profile = new InputStreamReader(Objects.requireNonNull(getClass().getResourceAsStream(
+                "/assets/roa/ctrlmotion/rigs/" + name + ".json")), StandardCharsets.UTF_8);
+             var geometry = new InputStreamReader(Objects.requireNonNull(getClass().getResourceAsStream(
+                     "/assets/roa/" + rig.geometry().getPath())), StandardCharsets.UTF_8)) {
+            var parsed = RigProfileJson.read(rig.id(), profile);
+            var parents = RigResources.parents(JsonParser.parseReader(geometry).getAsJsonObject());
+            RoaRigProfiles.validate(parsed, parents);
+            loaded = dispatched ? RoaRigProfiles.defaults(rig) : parsed;
+            if (!rig.geometry().equals(parsed.rig().geometry()) || !rig.animations().equals(parsed.rig().animations())
+                    || !rig.texture().equals(parsed.rig().texture())) throw new AssertionError("Unexpected rig assets");
+            try (var clips = new InputStreamReader(Objects.requireNonNull(getClass().getResourceAsStream(
+                    "/assets/roa/" + rig.animations().getPath())), StandardCharsets.UTF_8)) {
+                parsed.validate(parents, JsonParser.parseReader(clips).getAsJsonObject().getAsJsonObject("animations").keySet());
+            }
+        }
         for (var asset : List.of(rig.geometry(), rig.texture(), rig.animations())) {
             var path = "/assets/" + asset.getNamespace() + "/" + asset.getPath();
             Objects.requireNonNull(getClass().getResource(path), path);
@@ -118,6 +135,8 @@ public final class AnimationPlaybackCheck extends AzAnimator<String, String> {
         // artist export may change this fingerprint without breaking playback.
         var digest = java.security.MessageDigest.getInstance("SHA-256");
         var frame = java.nio.ByteBuffer.allocate(9 * Float.BYTES);
+        var events = new AnimationEvents<String, Void>();
+        events.submit("draw", 1, 0, null);
         for (int i = 0; i <= 640; i++) {
             tick = i * .25;
             float sprint = i >= 32 && i < 80 ? 1 : 0;
@@ -127,10 +146,13 @@ public final class AnimationPlaybackCheck extends AzAnimator<String, String> {
                 var state = i < 116 ? GunStateComponent.DEFAULT : i < 612 ? active : active.completeReload(153);
                 layers.reload("item", profile, state, config, tick, 2);
             }
-            layers.draw("item", 1, (long) tick);
-            if (i == 103 || i == 620)
-                controllers.getOrNull("fire_controller").run(AzDispatchSide.SERVER,
+            if (i == 103 || i == 620) {
+                if (dispatched) controllers.getOrNull("fire_controller").run(AzDispatchSide.SERVER,
                         AzSequence.create().play(profile.getFireState().getAnimationName()).toAnimationSequence());
+                else events.submit("fire", i, tick, null);
+            }
+            events.dispatch(tick, event -> {});
+            layers.oneShots("item", events, tick);
             if (dispatched && kettle && i == 132) {
                 var phase = profile.getReloadState();
                 action.run(AzDispatchSide.SERVER, AzSequence.create()
@@ -191,7 +213,33 @@ public final class AnimationPlaybackCheck extends AzAnimator<String, String> {
         return bones.stream().map(bone -> context.boneCache().getBakedModel().getBoneOrNull(bone.getName())).toList();
     }
 
+    private void checkCustomLayers(Gson gson) {
+        var defaults = RoaRigProfiles.defaults(GunAzItemAnimator.defaultRig("example"));
+        // Aim runs before sprint on this rig. Only the root may be overridden by sprint.
+        loaded = new RigProfile(defaults.rig(), List.of(defaults.layer("idle"),
+                new RigProfile.Layer("aim", "focus", List.of(), false),
+                new RigProfile.Layer("sprint", "move", List.of("root"), false),
+                defaults.layer("draw"), defaults.layer("fire"), defaults.layer("reload")),
+                defaults.transitions(), defaults.hands(), null);
+        data = gson.fromJson("""
+                {"animations":{
+                  "weapon.idle":{"animation_length":1,"bones":{"root":{"rotation":[0,0,0]}}},
+                  "focus":{"animation_length":1,"bones":{"root":{"rotation":[0,0,10]},"child":{"rotation":[0,0,20]}}},
+                  "move":{"animation_length":1,"bones":{"root":{"rotation":[0,0,30]},"child":{"rotation":[0,0,40]}}}
+                }}
+                """, AzBakedAnimations.class);
+        attachModel();
+        for (tick = 0; tick < 4; tick++) {
+            layers.pose("item", 1, 1, 2);
+            animate("item", 0f);
+        }
+        var model = context().boneCache().getBakedModel();
+        near(Math.toDegrees(model.getBoneOrNull("root").getRotZ()), 30);
+        near(Math.toDegrees(model.getBoneOrNull("child").getRotZ()), 20);
+    }
+
     private void checkLayers(Gson gson) {
+        loaded = RoaRigProfiles.defaults(GunAzItemAnimator.defaultRig("kettle"));
         var profile = new KettleGunAnimatorController();
         // Constant, distinct rotations make blend checks independent of artist edits.
         data = gson.fromJson("""

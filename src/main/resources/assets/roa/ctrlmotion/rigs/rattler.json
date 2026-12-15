@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "geometry": "roa:geo/item/weapons/rattler.geo.json",
+  "texture": "roa:textures/item/weapons/rattler.png",
+  "animations": "roa:animations/item/weapons/rattler.animation.json",
+  "root": "transform",
+  "sockets": {"aim": "roa_aim", "camera": "roa_camera"},
+  "layers": [
+    {"role": "idle", "clip": "weapon.idle"},
+    {"role": "sprint", "clip": "weapon.sprinting"},
+    {"role": "aim", "clip": "weapon.aim"},
+    {"role": "draw", "clip": "weapon.unholster", "optional": true},
+    {"role": "fire", "clip": "weapon.fire", "mask": ["blowback_slider"]},
+    {"role": "reload", "clip": "weapon.reload", "optional": true}
+  ],
+  "transitions": {
+    "aim": {"curve": "linear"},
+    "sprint": {"curve": "linear"},
+    "action": {"curve": "smoothstep"}
+  },
+  "hands": {
+    "left": {"target": "roa_left_hand", "arm": "leftArm", "wrist": [0, 2, 0], "strength": 1}
+  }
+}

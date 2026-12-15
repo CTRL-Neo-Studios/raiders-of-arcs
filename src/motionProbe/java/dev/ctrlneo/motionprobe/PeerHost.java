@@ -3,6 +3,8 @@ package dev.ctrlneo.motionprobe;
 import com.mojang.logging.LogUtils;
 import dev.ctrlneo.roa.foundation.RoaDataComponents;
 import dev.ctrlneo.roa.foundation.RoaItems;
+import dev.ctrlneo.roa.foundation.RoaPackets;
+import dev.ctrlneo.roa.foundation.network.packets.ShotMotionPacket;
 import mod.azure.azurelib.common.animation.cache.AzItemIdentity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -29,6 +31,7 @@ final class PeerHost {
     private long nextTick;
     private long start;
     private int starts;
+    private boolean sentMotion;
 
     PeerHost(GameTestHelper test) {
         this.test = test;
@@ -98,6 +101,13 @@ final class PeerHost {
         }
         if (owner != null) {
             var stack = owner.getMainHandItem();
+            // Exercise the real payload without a gameplay action or changing inventory.
+            if (!sentMotion && !PeerRun.read("OwnerReady").isEmpty()) {
+                var shot = new ShotMotionPacket(AzItemIdentity.peek(stack), 1, .75f, -.25f);
+                RoaPackets.sendToPlayer(owner, shot);
+                RoaPackets.sendToPlayer(owner, shot);
+                sentMotion = true;
+            }
             var state = stack.get(RoaDataComponents.GUN_STATE.get());
             if (state != null && state.isReloading() && start != state.reloadStartTime()) {
                 start = state.reloadStartTime();

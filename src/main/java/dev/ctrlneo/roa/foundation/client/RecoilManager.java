@@ -1,55 +1,38 @@
 package dev.ctrlneo.roa.foundation.client;
 
 import dev.ctrlneo.ctrlmotion.api.ImpulseTrack;
-import dev.ctrlneo.roa.Roa;
 import dev.ctrlneo.roa.RoaConfig;
-import dev.ctrlneo.roa.foundation.items.GunItem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.event.RenderFrameEvent;
 
 /** Each accepted event adds an independent impulse to two different curves. */
-@EventBusSubscriber(modid = Roa.MODID, value = Dist.CLIENT)
 public final class RecoilManager {
     private static final ImpulseTrack track = new ImpulseTrack();
     private static LocalPlayer owner;
     private static float appliedPitch, appliedYaw;
-    private static float itemPitch, itemYaw;
+    private static final ImpulseTrack.Sample ZERO = new ImpulseTrack.Sample(0, 0, 0, 0);
 
     private RecoilManager() {}
 
-    public static void addRecoil(float pitch, float yaw) {
-        var mc = Minecraft.getInstance();
-        var player = mc.player;
-        if (player == null || !(player.getMainHandItem().getItem() instanceof GunItem)) return;
+    static void add(LocalPlayer player, double tick, float aim, GunPlayback.Kick kick) {
         if (owner != player) reset();
         owner = player;
-        float fraction = mc.getTimer().getGameTimeDeltaPartialTick(true);
-        float scale = 70f / mc.options.fov().get() * (1 - .5f * AdsStateManager.weight(fraction));
+        float scale = 70f / Minecraft.getInstance().options.fov().get() * (1 - .5f * aim);
         var config = RoaConfig.CLIENT;
         var timing = new ImpulseTrack.Timing(config.kickRiseSeconds.get() * 20, config.kickReturnSeconds.get() * 20,
                 config.itemKickRiseSeconds.get() * 20, config.itemKickReturnSeconds.get() * 20);
-        track.add((double) player.tickCount + fraction, timing, pitch * scale, yaw * scale);
+        track.add(tick, timing, kick.pitch() * scale, kick.yaw() * scale);
     }
 
-    @SubscribeEvent
-    public static void onFrame(RenderFrameEvent.Pre event) {
-        if (owner == null) return;
-        var mc = Minecraft.getInstance();
-        if (owner != mc.player) {
+    static ImpulseTrack.Sample sample(LocalPlayer player, double now) {
+        if (owner == null) return ZERO;
+        if (owner != player) {
             reset();
-            return;
+            return ZERO;
         }
-        if (mc.isPaused()) return;
-        double time = (double) owner.tickCount + event.getPartialTick().getGameTimeDeltaPartialTick(true);
-        var sample = track.sample(time, RoaConfig.CLIENT.itemKick.get());
+        var sample = track.sample(now, RoaConfig.CLIENT.itemKick.get());
         float pitch = sample.cameraPitch(), yaw = sample.cameraYaw();
-        itemPitch = sample.itemPitch();
-        itemYaw = sample.itemYaw();
         // Apply only the change in the parent view angle. Mouse input and the
         // authored roa_camera child remain independent of this layer.
         float before = owner.getXRot();
@@ -63,21 +46,18 @@ public final class RecoilManager {
         appliedPitch += after - before;
         appliedYaw = yaw;
         if (track.isEmpty()) reset();
+        return sample;
     }
-
-    public static float itemPitch() { return itemPitch; }
-    public static float itemYaw() { return itemYaw; }
 
     // A slot change hides the old item immediately. Let the camera finish
     // recovering so the view isn't stranded at the last sampled angle.
     static void releaseItem() {
         track.releaseItem();
-        itemPitch = itemYaw = 0;
     }
 
-    private static void reset() {
+    static void reset() {
         track.reset();
         owner = null;
-        appliedPitch = appliedYaw = itemPitch = itemYaw = 0;
+        appliedPitch = appliedYaw = 0;
     }
 }

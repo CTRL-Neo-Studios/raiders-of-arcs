@@ -39,11 +39,26 @@ Run `gradlew.bat build` for the normal headless checks. Before distributing a bu
 
 Run `gradlew.bat checkMotionPeers --configuration-cache --parallel --max-workers=5` separately to test multiplayer interruptions. This needs a graphical desktop and enough memory for two Minecraft clients and a local GameTest server. The [playtest notes](sidenotes/animation-playtests.md) describe the sequence and logs.
 
-The client blends `weapon.idle`, `weapon.sprinting` and `weapon.aim`. Sprint and aim keep their current pose and velocity when you reverse input. Draw plays locally. The server triggers the fire clip and owns reload timing and inventory changes. The first-person renderer samples reloads from synchronized item state, including when returning from third person mid-action. Author one `weapon.reload` clip for a one-shot reload or a `weapon.reload.<count>round` clip for each sequential variant. CtrlMotion blends the first and last poses with the underlying layers. Aim, sprint and reload need no separate transition clips.
+The client blends `weapon.idle`, `weapon.sprinting` and `weapon.aim`. Sprint and aim keep their current pose and velocity when you reverse input. Draw plays locally. The server confirms shots and owns reload timing and inventory changes. The first-person renderer samples reloads from synchronized item state, including when returning from third person mid-action. Author one `weapon.reload` clip for a one-shot reload or a `weapon.reload.<count>round` clip for each sequential variant. CtrlMotion blends the first and last poses with the underlying layers. Aim, sprint and reload need no separate transition clips.
+
+### Playback lifetime
+
+CtrlMotion tracks the holder, rig, stack ID, hand and view for each [playback instance](plans/animation-library.md#small-public-api). RoA samples aim, sprint and camera motion from the selected item. Switching to another copy starts a fresh draw and clears the previous pose, even when both copies use the same model. Inventory sync preserves the pose when the stack ID stays the same. Switching camera perspective keeps the selection alive. Only first-person items play clips.
+
+### Rig profiles
+
+Each RoA item using `.gunRenderer()` gets a CtrlMotion registration under its item ID. For a new item, copy [Kettle](src/main/resources/assets/roa/ctrlmotion/rigs/kettle.json) or [Rattler](src/main/resources/assets/roa/ctrlmotion/rigs/rattler.json) to `assets/roa/ctrlmotion/rigs/<item_id>.json` and set the asset paths and bindings. A JSON file customizes an existing registration. Adding an item still requires the normal RoA item builder.
+
+- Set `version` to 1. Use namespaced resource paths for `geometry`, `texture` and `animations`. Set `root` to the bone that moves the entire item.
+- List each RoA role once in evaluation order. Later layers override the channels they key. The shipped order is `idle`, `sprint`, `aim`, `draw`, `fire`, `reload`. Each role maps to a `clip`. Set `optional` to true for a clip the rig can omit. Idle is required. A `mask` includes the listed bones and their descendants. Fire requires a mask. The client resolves the clip from the profile when the owner receives a shot event. Sequential reloads append `.<count>round` to the base clip name.
+- Under `transitions`, each of `aim`, `sprint` and `action` accepts a `curve` of `linear` or `smoothstep` and optional `seconds`. Omitting seconds preserves item and client settings. For example, `"sprint": {"seconds": 0.28, "curve": "smoothstep"}` reshapes the damped sprint blend. Aim still uses the client speed multiplier. Aim and sprint retain a half-tick minimum. Action fades cover draw exit and reload entry and exit, from 0 to 0.2 seconds.
+- Map `sockets.aim` to the positional pivot and `sockets.camera` to the camera track. Omit unused entries. Use the optional top-level `aim_socket` for the [oriented binding](#oriented-sockets-and-optics). Each entry in `hands` supplies a target and local wrist offset. See [Hand targets and IK](#hand-targets-and-ik).
+
+Restart once after updating Java. For subsequent asset edits in development run `gradlew.bat processResources`, then press **F3+T**. The highest-priority resource pack supplies the complete file. A missing profile uses the legacy rig. An invalid profile logs its ID and keeps the last valid settings for that rig. Check the exported geometry, clips and texture as well. Reverting a profile does not restore separately replaced assets.
 
 ### Tuning the motion
 
-Start the updated client once to generate the **[animation]** section of `config/roa-client.toml` (under `run/` in development). Use matching builds on the server and client because firing now has its own controller.
+Start the updated client once to generate the **[animation]** section of `config/roa-client.toml` (under `run/` in development). Use matching builds on the server and client. The new `roa:shot_motion` payload replaces the separate recoil packet and AzureLib fire command.
 
 | Setting | Default | Range | Effect |
 | --- | ---: | ---: | --- |
@@ -69,11 +84,12 @@ Rattler demonstrates one-piece fitting. Its empty `roa_left_hand` group under `w
 
 1. Add an empty `roa_left_hand` or `roa_right_hand` group to the moving part the hand should follow. Keep it outside the arm hierarchy.
 2. Position the target pivot at the desired contact point. The default wrist point sits two model pixels along the arm's local +Y axis from its pivot. Fitting moves the arm while preserving its keyed rotation and scale.
-3. Use [Hands & IK](#previewing-hand-targets) to compare 0%, 50% and 100% fit before exporting. Enable **Export Empty Groups**, run `gradlew.bat processResources` and reload resources with **F3+T**. The corresponding `animation.handFitStrength` values in `roa-client.toml` are 0, 0.5 and 1.
+3. Select the target in [Hands & IK](#previewing-hand-targets) and compare 0%, 50% and 100% fit. The corresponding `animation.handFitStrength` values in `roa-client.toml` are 0, 0.5 and 1.
+4. Save the bindings with **Rig profile → Export**. Export geometry separately with **Export Empty Groups** enabled, run `gradlew.bat processResources` and reload resources with **F3+T**.
 
 Draw and reload fade the target influence out with their own layer weights. The original clips continue to run underneath. A missing target leaves the arm alone.
 
-For a segmented test rig, supply `leftUpperArm` and `leftForearm` bone names alongside the `leftHand` target in the rig's socket map. The right side uses the corresponding `right` keys. The forearm must descend from its upper arm. RoA assumes a six-pixel forearm extending down local Y. Use a custom mesh for these segments and omit the corresponding vanilla arm. The bundled models keep their single-piece arms.
+In `hands.left` or `hands.right`, set `arm`, `target`, `wrist` and optionally `strength` (0–1, multiplied by the global fit setting). For a segmented arm, set `arm` to the upper arm and add `forearm` and a model-space `pole`. The forearm must descend from the upper arm. The wrist offset is relative to the forearm. Use a custom mesh for these segments and omit the corresponding vanilla arm. The bundled models keep their single-piece arms.
 
 CtrlMotion's [HandFitting](ctrlmotion/src/main/java/dev/ctrlneo/ctrlmotion/api/client/HandFitting.java) exposes separate rigid and two-bone pose modifiers. Each takes a local wrist offset in Blockbench pixels. The two-bone solver also accepts a model-space pole point to guide the elbow. See [HandFittingCheck](ctrlmotion/src/test/java/dev/ctrlneo/ctrlmotion/api/client/HandFittingCheck.java) for the segmented example.
 
@@ -98,7 +114,7 @@ The component accepts the following JSON. Only `bone` is required.
 
 Set `forward` and `up` in the animated bone's local AzureLib axes. They must be finite, nonzero and independent. At full aim, forward points into the screen and up sets roll. The view centers the point `pivot + eye_offset` at the original pivot depth. The offset is in bone-local model pixels (16 per block). For example, `[0, 1, 0]` centers a point one pixel above the pivot. No left-hand sign changes are needed in the data.
 
-The renderer tries the optic, the host's oriented binding, then the rig's positional pivot. Missing bones fall through to the next choice. With no usable socket, the animation plays as authored. Reload reduces the fit weight. Procedural motion runs after alignment. Use the [RoA Preview panel](#roa-preview-panel) to compare socket settings before testing in Minecraft.
+The renderer tries the optic, the host item's component, the profile's oriented binding, then its positional pivot. Missing component bones fall through to the next choice. With no usable socket, the animation plays as authored. Reload reduces the fit weight. Procedural motion runs after alignment. Use the [RoA Preview panel](#roa-preview-panel) to compare socket settings before testing in Minecraft.
 
 For a development test, use a vanilla stack as a stand-in for a future optic in a test world. This exercises the binding without registering new content or adding a menu.
 
@@ -126,8 +142,9 @@ In Animate mode, choose **View → Show RoA Preview Panel** (v1.4.1 or later). T
 
 If an older pinned camera button shows guides without a panel, turn it off using that same button before reloading **RoA First Person View** in **File → Plugins**. Version 1.4.1 reconnects pinned actions on reload.
 
-- **Selected clip** follows Blockbench playback and scrubbing. `weapon.aim` and `weapon.aim_fire` use full aim alignment. Use this mode for editing individual clips, including reload.
-- **Blend layers** samples `weapon.idle`, then `weapon.sprinting`, then `weapon.aim` at the timeline time. Sprint and ADS each override only keyed channels. Drag either slider or click **Idle**, **Sprint** or **Aim** for a preset. The selected animation and keyframes stay unchanged. Missing clips are reported in the panel.
+- **Rig profile** (v1.6.0) reads the matching [profile](#rig-profiles) for desktop projects saved under `assets/<namespace>/geo/item/weapons/`. Use **Import** for other paths or web projects. **Edit JSON → Apply** changes the preview. **Export** opens a save dialog on desktop and includes the pivot, host socket, per-hand settings and JSON edits. **Reset preview** rereads the saved profile. For new rigs, check the generated asset names and set a valid fire mask before exporting.
+- **Selected clip** follows Blockbench playback and scrubbing. The profile's aim clip and `weapon.aim_fire` use full aim alignment. Use this mode for editing individual clips, including reload.
+- **Blend layers** samples idle, sprint and aim in profile order with their masks at the timeline time. Sliders represent the effective pose weights. Drag either slider or click **Idle**, **Sprint** or **Aim** for a preset. The selected animation and keyframes stay unchanged. Missing clips are reported in the panel.
 - **[Hands & IK](#previewing-hand-targets)** shows both wrist positions, hand targets and elbow bends. Use **Orbit rig** to see outside the first-person frame.
 - **Pivot** defaults to `roa_aim` for positional centering. Enable **Show socket axes** to see the gold pivot, white eye ring, red right, green up and blue forward directions. At full alignment the forward line can appear as a point. Reduce ADS to inspect it from an angle.
 - **Host socket** and **Optic override** let you choose groups under `transform` and enter the X, Y and Z components of `eye_offset` (model pixels), `forward` and `up`. Choose **None** to disable either binding. The status shows which binding resolved. Invalid axes and missing groups fall back in the [game's order](#oriented-sockets-and-optics).
@@ -135,7 +152,7 @@ If an older pinned camera button shows guides without a panel, turn it off using
 
 For a quick Kettle comparison, click **Aim**, enable **Show socket axes** and choose `roa_aim` under **Host socket**. Set the optic bone to the same group and its eye Y to 1. Move ADS from 100% to 50% to see the offset during the blend. Switch the optic back to **None** to compare the host.
 
-Settings live only in the open project session. Enter component values manually. The plugin does not read equipped items, add attachment geometry, or export preview settings. Check action timing, input transitions and procedural effects in Minecraft.
+Optic overrides, framing, global Fit and pose sliders are preview-only. Enter equipped component values manually. The plugin checks bindings against the open project. Check exported assets, input transitions and procedural effects in Minecraft.
 
 ### Previewing hand targets
 
@@ -143,10 +160,10 @@ With **RoA First Person View v1.5.0** or later, open **Animate → View → Show
 
 - **Fit** controls both arms. At 0% you see the authored pose. The dashed line shows the path from the original wrist through its fitted position to the target. The panel reports the remaining gap in model pixels. Hiding the guides leaves fitting active.
 - **Hand** selects which side to configure. Scroll within the panel for the bone selectors and XYZ fields. **One piece** shifts the arm while retaining its rotation. **Two-bone IK** bends the upper arm and forearm toward the target. The purple plus is the elbow pole. Move it to change the bend direction. **Out of reach** means the chain has reached its length limit. Choose **Off** to disable one side.
-- **Target** defaults to `roa_left_hand` or `roa_right_hand`. If the group is missing, the wrist stays on its authored track. Try **Pin current wrist** on Kettle, move **Point** by a few pixels and drag **Fit** to compare poses. Select the original target again to follow its animation.
-- **Wrist** is an offset from the arm or forearm pivot in that bone's local axes. **Point** and **Pole** use model coordinates. The preview looks for `leftArm` or a `leftUpperArm` and `leftForearm` pair, with equivalent names on the right. Map other names manually in the panel and in the game's rig profile.
+- **Target** uses the profile binding. Projects without profiles look for `roa_left_hand` or `roa_right_hand`. An unbound wrist stays on its authored track. Try **Pin current wrist** on Kettle, move **Point** by a few pixels and drag **Fit** to compare poses. Select **None** to release the pin.
+- **Wrist** is an offset from the arm or forearm pivot in that bone's local axes. **Point** and **Pole** use model coordinates. The preview looks for `leftArm` or a `leftUpperArm` and `leftForearm` pair, with equivalent names on the right. Map custom names in the panel and export the rig profile.
 
-Selected reload clips keep their authored hand motion. The unholster preview restores fitting over the final 0.1 seconds. Check live interruptions and crossfades in Minecraft. Preview points, offsets and bone selections are temporary. The plugin never creates bones or bakes keyframes.
+Selected reload clips keep their authored hand motion. Draw restores fitting over the profile's action fade (0.1 seconds by default). Check live interruptions and crossfades in Minecraft. Replace a temporary preview point with a named target or disable that side before exporting. The plugin never creates bones or bakes keyframes.
 
 ### Editing camera motion
 
@@ -156,7 +173,7 @@ On desktop, opening the preview for `geo/item/weapons/<name>.bbmodel` reads `mod
 
 The preview uses a 16:9 frame, the AzureLib renderer offset and a 70° vertical field of view. The default aim multiplier of 0.8 blends with ADS for a 56° field of view at full weight.
 
-In game, the first-person camera uses the most recently rendered AzureLib pose, one frame behind the item. Minecraft adds its own movement and equip motion. Set **accessibility.cameraMotion** in the client config to a value from 0 (off) to 1 (full motion). The frame guides only appear in Blockbench.
+In game, CtrlMotion samples the first-person pose before the world camera. The camera, FOV and hand draw use that frame's sample. Minecraft adds its own movement and equip motion. Set **accessibility.cameraMotion** in the client config to a value from 0 (off) to 1 (full motion). The frame guides only appear in Blockbench.
 
 ### Testing the preview
 

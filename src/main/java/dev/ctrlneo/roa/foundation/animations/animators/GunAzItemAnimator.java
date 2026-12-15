@@ -1,46 +1,67 @@
 package dev.ctrlneo.roa.foundation.animations.animators;
 
+import dev.ctrlneo.ctrlmotion.api.MotionFrame;
 import dev.ctrlneo.ctrlmotion.api.RigDefinition;
+import dev.ctrlneo.ctrlmotion.api.RigProfile;
+import dev.ctrlneo.ctrlmotion.api.client.CameraTrack;
+import dev.ctrlneo.ctrlmotion.api.client.FrameAnimationTimer;
 import dev.ctrlneo.ctrlmotion.api.client.HandFitting;
 import dev.ctrlneo.roa.RoaConfig;
 import dev.ctrlneo.roa.foundation.RoaDataComponents;
-import dev.ctrlneo.roa.foundation.client.AdsStateManager;
 import dev.ctrlneo.roa.foundation.client.GunAnimationStateManager;
-import dev.ctrlneo.roa.foundation.client.ItemCameraMotion;
+import dev.ctrlneo.roa.foundation.client.RoaRigProfiles;
 import dev.ctrlneo.roa.foundation.items.GunItem;
-import dev.ctrlneo.roa.foundation.utils.Reference;
+import mod.azure.azurelib.common.animation.AzAnimationTimer;
+import mod.azure.azurelib.common.animation.AzAnimatorConfig;
 import mod.azure.azurelib.common.animation.controller.AzAnimationControllerContainer;
 import mod.azure.azurelib.common.animation.impl.AzItemAnimator;
 import mod.azure.azurelib.common.animation.molang.AzMolangQueryContext;
 import mod.azure.azurelib.common.animation.pose.AzPoseModifierRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.Map;
-
 public class GunAzItemAnimator extends AzItemAnimator {
+    private final RigProfile profile;
     private final RigDefinition rig;
 
     public static RigDefinition defaultRig(String name) {
-        return new RigDefinition(Reference.of(name),
-                Reference.of("geo/item/weapons/%s.geo.json", name),
-                Reference.of("textures/item/weapons/%s.png", name),
-                Reference.of("animations/item/weapons/%s.animation.json", name),
-                "transform", Map.of("aim", "roa_aim", "camera", "roa_camera",
-                        "leftHand", "roa_left_hand", "rightHand", "roa_right_hand"));
+        return RoaRigProfiles.definition(name);
     }
 
     public GunAzItemAnimator(String name) {
-        this(defaultRig(name));
+        this(RoaRigProfiles.handle(name).get());
     }
 
     public GunAzItemAnimator(RigDefinition rig) {
-        this.rig = rig;
+        this(RoaRigProfiles.defaults(rig));
+    }
+
+    public GunAzItemAnimator(RigProfile profile) {
+        this.profile = profile;
+        this.rig = profile.rig();
+    }
+
+    public RigProfile profile() {
+        return profile;
+    }
+
+    private MotionFrame.Time sampled;
+
+    @Override
+    public AzAnimationTimer createAzAnimationTimer(AzAnimatorConfig config) {
+        return new FrameAnimationTimer(config);
+    }
+
+    public void markSampled(MotionFrame.Time time) { sampled = time; }
+    public boolean sampledAt(MotionFrame.Time time) { return sampled == time; }
+
+    public MotionFrame.Rotation camera(float strength) {
+        String camera = rig.sockets().get("camera");
+        var model = context().boneCache().getBakedModel();
+        return CameraTrack.sample(camera == null ? null : model.getBoneOrNull(camera), strength);
     }
 
     private GunAnimationLayers<ItemStack> layers;
@@ -50,28 +71,15 @@ public class GunAzItemAnimator extends AzItemAnimator {
 
     @Override
     public void registerControllers(AzAnimationControllerContainer<ItemStack> controllers) {
-        layers = new GunAnimationLayers<>(this, controllers);
+        layers = new GunAnimationLayers<>(this, controllers, profile);
     }
 
     @Override
     protected void registerPoseModifiers(AzPoseModifierRegistry<ItemStack> modifiers) {
-        registerHand(modifiers, "left", -1);
-        registerHand(modifiers, "right", 1);
-    }
-
-    private void registerHand(AzPoseModifierRegistry<ItemStack> modifiers, String side, int sign) {
-        var sockets = rig.sockets();
-        String target = sockets.get(side + "Hand");
-        if (target == null) return;
-        String upper = sockets.get(side + "UpperArm");
-        String forearm = sockets.get(side + "Forearm");
-        if (upper == null && forearm == null) {
-            modifiers.add(side + "Hand", HandFitting.rigid(side + "Arm", target, new Vec3(0, 2, 0)))
-                    .defaultWeight(0);
-        } else if (upper != null && forearm != null) {
-            modifiers.add(side + "Hand", HandFitting.twoBone(upper, forearm, target,
-                    new Vec3(0, -6, 0), new Vec3(sign * 10, -4, 4))).defaultWeight(0);
-        }
+        profile.hands().forEach((side, hand) -> modifiers.add(side + "Hand", hand.forearm() == null
+                ? HandFitting.rigid(hand.arm(), hand.target(), hand.wrist())
+                : HandFitting.twoBone(hand.arm(), hand.forearm(), hand.target(), hand.wrist(), hand.pole()))
+                .defaultWeight(0));
     }
 
     @Override
@@ -80,11 +88,11 @@ public class GunAzItemAnimator extends AzItemAnimator {
         var view = AzMolangQueryContext.INSTANCE.itemDisplayContext();
         var player = Minecraft.getInstance().player;
         if (view == null || !view.firstPerson() || player == null) return;
-        boolean main = player.getMainHandItem().is(stack.getItem())
-                && (view == ItemDisplayContext.FIRST_PERSON_RIGHT_HAND) == (player.getMainArm() == HumanoidArm.RIGHT);
-        float sprintWeight = main ? GunAnimationStateManager.sprintWeight(partialTick) : 0;
-        float aimWeight = main ? AdsStateManager.weight(partialTick) : 0;
-        double fadeTicks = RoaConfig.CLIENT.actionBlendSeconds.get() * 20;
+        var main = GunAnimationStateManager.mainView(stack, view);
+        float sprintWeight = main == null ? 0 : main.state().sprintWeight(partialTick);
+        float aimWeight = main == null ? 0 : main.state().aimWeight(partialTick);
+        double fadeTicks = profile.transitions().getOrDefault("action", RoaRigProfiles.FADE)
+                .duration(RoaConfig.CLIENT.actionBlendSeconds.get()) * 20;
         layers.pose(stack, sprintWeight, aimWeight, fadeTicks);
         var state = stack.get(RoaDataComponents.GUN_STATE.get());
         var config = stack.get(RoaDataComponents.GUN_RELOAD.get());
@@ -94,10 +102,7 @@ public class GunAzItemAnimator extends AzItemAnimator {
         } else {
             layers.hideReload();
         }
-        if (main) {
-            layers.draw(stack, GunAnimationStateManager.drawId(),
-                    player.level().getGameTime() - GunAnimationStateManager.drawTick());
-        }
+        if (main != null) layers.oneShots(stack, main.state().events(), (double) player.tickCount + partialTick);
     }
 
     @Override
@@ -106,15 +111,8 @@ public class GunAzItemAnimator extends AzItemAnimator {
         // AzureLib applies pose modifiers immediately after this callback.
         double fit = display != null && display.firstPerson() && layers != null
                 ? layers.handFitWeight() * RoaConfig.CLIENT.handFitStrength.get() : 0;
-        context().poseLayer().setWeight("leftHand", fit);
-        context().poseLayer().setWeight("rightHand", fit);
-        if (display != null && display.firstPerson()) {
-            var model = context().boneCache().getBakedModel();
-            String camera = rig.sockets().get("camera");
-            if (model != null && camera != null) {
-                model.getBone(camera).ifPresent(bone -> ItemCameraMotion.capture(stack, display, bone));
-            }
-        }
+        profile.hands().forEach((side, hand) ->
+                context().poseLayer().setWeight(side + "Hand", fit * hand.strength()));
     }
 
     @Override

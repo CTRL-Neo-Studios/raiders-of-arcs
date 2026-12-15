@@ -1,7 +1,7 @@
 package dev.ctrlneo.roa.foundation.mixin;
 
 import com.mojang.authlib.GameProfile;
-import dev.ctrlneo.roa.foundation.client.AdsStateManager;
+import dev.ctrlneo.roa.foundation.client.GunAnimationStateManager;
 import dev.ctrlneo.roa.foundation.items.GunItem;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.AbstractClientPlayer;
@@ -39,7 +39,7 @@ public abstract class LocalPlayerMixin extends AbstractClientPlayer {
      */
     @Inject(method = "aiStep", at = @At("HEAD"), cancellable = true)
     private void roa$blockSprintWhileAiming(CallbackInfo ci) {
-        if (this.getMainHandItem().getItem() instanceof GunItem && AdsStateManager.isPlayerAiming()) {
+        if (this.getMainHandItem().getItem() instanceof GunItem && GunAnimationStateManager.isPlayerAiming()) {
             if (this.isSprinting()) {
                 super.setSprinting(false);
                 ci.cancel();
@@ -49,7 +49,7 @@ public abstract class LocalPlayerMixin extends AbstractClientPlayer {
 
     @Inject(method = "serverAiStep", at = @At("HEAD"), cancellable = true)
     private void roa$blockSprintWhileAimingServer(CallbackInfo ci) {
-        if (this.getMainHandItem().getItem() instanceof GunItem && AdsStateManager.isPlayerAiming()) {
+        if (this.getMainHandItem().getItem() instanceof GunItem && GunAnimationStateManager.isPlayerAiming()) {
             if (this.isSprinting()) {
                 super.setSprinting(false);
             }

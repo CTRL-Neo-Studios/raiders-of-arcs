@@ -6,6 +6,7 @@ import dev.ctrlneo.ctrlmotion.api.client.AnimationLayer;
 import dev.ctrlneo.ctrlmotion.api.client.MotionItemRenderer;
 import dev.ctrlneo.roa.foundation.RoaDataComponents;
 import dev.ctrlneo.roa.foundation.animations.animators.GunAzItemAnimator;
+import dev.ctrlneo.roa.foundation.client.RoaRigProfiles;
 import dev.ctrlneo.roa.foundation.client.renderer.AimSockets;
 import mod.azure.azurelib.common.animation.AzAnimationContext;
 import mod.azure.azurelib.common.animation.AzAnimationTimer;
@@ -91,6 +92,9 @@ public final class ClientCheck {
         verify("kettle", true);
         verify("rattler", false);
         if (reload == null) {
+            // Force one handle back to legacy defaults. Both existing renderer factories
+            // must see their resource profiles again once the listener has run.
+            RoaRigProfiles.handle("kettle").reset();
             reload = mc.reloadResourcePacks();
         } else {
             finished = true;
@@ -100,8 +104,13 @@ public final class ClientCheck {
     }
 
     private static void verify(String name, boolean kettle) {
+        var profile = RoaRigProfiles.handle(name).get();
+        if (profile.layer("fire").mask().size() != 1 || profile.hands().size() != (kettle ? 0 : 1))
+            throw new AssertionError(name + " did not load the resource pack profile");
         var item = BuiltInRegistries.ITEM.getOptional(id(name)).orElseThrow();
         var renderer = Objects.requireNonNull(AzItemRendererRegistry.getOrNull(item), name + " renderer");
+        if (!(renderer.config().createAnimator() instanceof GunAzItemAnimator animator) || animator.profile() != profile)
+            throw new AssertionError(name + " renderer factory has a stale rig");
         for (var display : ItemDisplayContext.values()) {
             if (renderer.config().shouldAnimateInContext(display) != display.firstPerson())
                 throw new AssertionError("Unexpected animation context " + display);
@@ -176,7 +185,7 @@ public final class ClientCheck {
         cache.setActiveModel(template);
         var model = cache.getBakedModel();
         var layer = new AzAnimationContext<ItemStack>(cache, config, new AzAnimationTimer(config)).poseLayer();
-        var modifiers = new GunAzItemAnimator("rattler").getPoseModifiers();
+        var modifiers = new GunAzItemAnimator(RoaRigProfiles.handle("rattler").get()).getPoseModifiers();
         var arm = model.getBoneOrNull("leftArm");
         // Reference idle pose from the original Rattler export.
         arm.updatePosition(-2.35031f, -2.78949f, -15.8518f);

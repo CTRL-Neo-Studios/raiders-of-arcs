@@ -1,7 +1,7 @@
 package dev.ctrlneo.roa.foundation.mixin;
 
 import dev.ctrlneo.roa.RoaConfig;
-import dev.ctrlneo.roa.foundation.client.AdsStateManager;
+import dev.ctrlneo.roa.foundation.client.GunAnimationStateManager;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.DeltaTracker;
@@ -18,7 +18,7 @@ public class GuiMixin {
 
     @Inject(method = "renderCrosshair", at = @At("HEAD"), cancellable = true)
     private void hideCrosshairWhileADS(GuiGraphics guiGraphics, DeltaTracker deltaTracker, CallbackInfo ci) {
-        if (AdsStateManager.isPlayerAiming() && !RoaConfig.CLIENT.showCrosshairWhileAds.get()) {
+        if (GunAnimationStateManager.isPlayerAiming() && !RoaConfig.CLIENT.showCrosshairWhileAds.get()) {
             ci.cancel();
         }
     }

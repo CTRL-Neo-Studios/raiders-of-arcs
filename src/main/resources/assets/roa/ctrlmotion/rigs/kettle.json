@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "geometry": "roa:geo/item/weapons/kettle.geo.json",
+  "texture": "roa:textures/item/weapons/kettle.png",
+  "animations": "roa:animations/item/weapons/kettle.animation.json",
+  "root": "transform",
+  "sockets": {"aim": "roa_aim", "camera": "roa_camera"},
+  "layers": [
+    {"role": "idle", "clip": "weapon.idle"},
+    {"role": "sprint", "clip": "weapon.sprinting"},
+    {"role": "aim", "clip": "weapon.aim"},
+    {"role": "draw", "clip": "weapon.unholster"},
+    {"role": "fire", "clip": "weapon.fire", "mask": ["trigger"]},
+    {"role": "reload", "clip": "weapon.reload"}
+  ],
+  "transitions": {
+    "aim": {"curve": "linear"},
+    "sprint": {"curve": "linear"},
+    "action": {"curve": "smoothstep"}
+  },
+  "hands": {}
+}

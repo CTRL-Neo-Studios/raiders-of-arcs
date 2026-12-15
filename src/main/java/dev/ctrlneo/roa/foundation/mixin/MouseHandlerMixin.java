@@ -2,7 +2,7 @@ package dev.ctrlneo.roa.foundation.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import dev.ctrlneo.roa.RoaConfig;
-import dev.ctrlneo.roa.foundation.client.AdsStateManager;
+import dev.ctrlneo.roa.foundation.client.GunAnimationStateManager;
 import dev.ctrlneo.roa.foundation.items.GunItem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
@@ -26,7 +26,7 @@ public class MouseHandlerMixin {
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/OptionInstance;get()Ljava/lang/Object;", ordinal = 0)
     )
     private Object modifySensitivity(Object originalSensitivity) {
-        float weight = AdsStateManager.weight(minecraft.getTimer().getGameTimeDeltaPartialTick(true));
+        float weight = GunAnimationStateManager.aimWeight(minecraft.getTimer().getGameTimeDeltaPartialTick(true));
         if (weight == 0) {
             return originalSensitivity;
         }
