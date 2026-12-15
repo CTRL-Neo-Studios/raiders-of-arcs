@@ -39,6 +39,7 @@ import java.util.concurrent.TimeUnit;
 
 final class PeerClient {
     private static final boolean OWNER = PeerRun.ROLE.equals("Owner");
+    private static final boolean PHOTON = Boolean.getBoolean("motionprobe.photon");
     private static boolean connecting, finished, ready;
     private static final Set<UUID> copies = new LinkedHashSet<>();
     private static final LinkedHashSet<Long> actions = new LinkedHashSet<>();
@@ -64,7 +65,7 @@ final class PeerClient {
     private static final long deadline = System.nanoTime() + 110_000_000_000L;
 
     static boolean sprinting() {
-        return OWNER && frame >= 26 && frame <= 31;
+        return OWNER && ((frame >= 26 && frame <= 31) || (PHOTON && rattlerTicks >= 64 && rattlerTicks <= 82));
     }
 
     static void checkArms(RenderPlayerEvent.Post event) {
@@ -144,7 +145,21 @@ final class PeerClient {
         }
         if (mc.screen != null) return;
         if (rattlerTicks > 0) {
-            if (++rattlerTicks == 14) PeerRun.signal("rattlerReady", "yes");
+            rattlerTicks++;
+            if (PHOTON) {
+                switch (rattlerTicks) {
+                    case 10, 38, 74, 94 -> mc.getConnection().sendCommand("rattlerfx preview");
+                    case 26 -> {
+                        mc.player.setYRot(63);
+                        mc.player.setXRot(17);
+                        KeyMapping.click(RoaKeybinds.AIM_DOWN_SIGHTS.getKey());
+                    }
+                    case 54 -> KeyMapping.click(RoaKeybinds.AIM_DOWN_SIGHTS.getKey());
+                    case 90 -> mc.getConnection().sendCommand("rattlerfx off");
+                    case 106 -> mc.getConnection().sendCommand("rattlerfx on");
+                    case 110 -> PeerRun.signal("rattlerReady", "yes");
+                }
+            } else if (rattlerTicks == 14) PeerRun.signal("rattlerReady", "yes");
             if (sawRattlerShell) {
                 require(shellCues == 2 && actionStarts == 2, "Unexpected Rattler event counts");
                 mc.player.getInventory().selected = 2;
@@ -301,7 +316,20 @@ final class PeerClient {
                     }
                     if (sample.time().now() - shellStart > 32 && effects.shellCount() == 0) shellExpired = true;
                 }
-                if (effects.smokeRequests() > 1) poseError = "Duplicate smoke";
+                if (PHOTON && stack.is(RoaItems.RATTLER.get())) {
+                    if (rattlerTicks == 16) screenshot("photon-hip");
+                    if (rattlerTicks == 42) {
+                        if (sample.pose().aim() < .9) poseError = "Photon preview missed ADS";
+                        screenshot("photon-aim");
+                    }
+                    if (rattlerTicks == 78) {
+                        if (sample.pose().sprint() < .9) poseError = "Photon preview missed sprint";
+                        screenshot("photon-sprint");
+                    }
+                    if (rattlerTicks == 99) screenshot("photon-off");
+                    if (effects.smokeRequests() > 5 || (sawRattlerShell && effects.smokeRequests() != 5))
+                        poseError = "Expected four previews and one marker puff";
+                } else if (effects.smokeRequests() > 1) poseError = "Duplicate smoke";
                 if (!sawFlash && effects.flashFrames() > 0) {
                     screenshot("first-person-flash");
                     sawFlash = true;

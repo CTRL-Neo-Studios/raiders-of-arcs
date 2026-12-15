@@ -32,6 +32,19 @@ base {
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
+// Opt-in development experiment. Keep the adapter and its dependencies out of shipped jars.
+def photonPrototype = providers.gradleProperty('photonPrototype').isPresent()
+if (photonPrototype) {
+    sourceSets.create('photon') {
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+    }
+    dependencies {
+        photonImplementation 'maven.modrinth:photon-editor:nnAJpwl4' // 2.2.13, includes KilaGraph
+        photonImplementation 'maven.modrinth:ldlib:DrfVVKAZ' // LDLib2 2.2.51
+    }
+    configurations.runtimeClasspath.extendsFrom(configurations.photonImplementation)
+}
+
 // Exercise production mod discovery without loading source directories or
 // touching the development client's saves, config or generated resources.
 def bundleRun = layout.buildDirectory.dir('bundle-run')
@@ -117,6 +130,7 @@ neoForge {
         // but multi mod projects should define one per mod
         "${mod_id}" {
             sourceSet(sourceSets.main)
+            if (photonPrototype) sourceSet(sourceSets.photon)
         }
         ctrlmotion {
             sourceSet(project(':ctrlmotion').sourceSets.main)

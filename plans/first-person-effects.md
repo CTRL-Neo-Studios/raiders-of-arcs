@@ -16,6 +16,22 @@ Kettle and Rattler use a second marker, `shell_eject`, bound to an empty animate
 
 `checkAnimationPlayback` covers duplicate cues, fixed-step motion, settling, expiry and the budget. `checkMotionPeers` captures `first-person-shell.png` and `rattler-shell.png` under `build/motion-checks/peers/` and checks owner-only delivery.
 
+## Rattler Photon prototype
+
+Run `./gradlew.bat -PphotonPrototype runClient` with Java 21. This adds Photon 2.2.13 and LDLib2 2.2.51 to the development run. Normal runs and published jars omit the adapter, effect and dependencies. CtrlMotion has no Photon dependency.
+
+Hold Rattler in first person with the HUD visible, first-person smoke enabled and particle quality above Minimal.
+
+- `/rattlerfx preview` requests one puff from the next rendered muzzle socket. It sends no gameplay action.
+- `/rattlerfx off` and `/rattlerfx on` switch between vanilla and Photon for both previews and the existing `action_start` marker. Run `/rattlerfx` to see the selected backend and burst count.
+- `/photon_editor` opens the editor in creative single-player. Export a definition to [muzzle_burst_smoke.fx](../src/photon/resources/assets/roa/fx/rattler/muzzle_burst_smoke.fx), run `./gradlew.bat -PphotonPrototype processPhotonResources`, then press F3+T. Keep any new textures in the same resource pack. The default burst uses four particles and Minecraft's generic smoke sprite.
+
+The adapter takes a snapshot after hand alignment and converts it through the hand and level projections. The world-space puff stays behind when the camera moves. Photon simulates near zero and the render pass subtracts the socket origin from the camera in double precision. This keeps sub-block detail even in a GameTest world millions of blocks from spawn.
+
+This experiment supports one non-looping billboard emitter at the origin without a timeline. Stick to local particle behavior. Collision, world queries, attached effects and multi-emitter graphs are outside the prototype. Level geometry can occlude smoke and the hand draws over it. Kettle, flashes and shells keep their existing renderers.
+
+Run `./gradlew.bat -PphotonPrototype checkMotionPeers --configuration-cache --parallel --max-workers=5` for the isolated two-client check. The bundled fixture expects four particles per burst. It checks three Photon previews, one vanilla preview and one animation cue. Inspect `photon-hip.png`, `photon-aim.png`, `photon-sprint.png`, `photon-off.png` and `rattler-shell.png` under `build/motion-checks/peers/`.
+
 ## Remaining effects
 
 Trails and decals depend on world events. Keep gameplay authority and observer networking separate from local animation cues.

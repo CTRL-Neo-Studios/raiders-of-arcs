@@ -13,21 +13,31 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.joml.Vector3f;
+
+import java.util.function.BiPredicate;
 
 /** One local playback's transient visuals. Capture after alignment, submit after AzureLib finishes its buffer. */
 public final class FirstPersonEffects {
     private static final double LIFETIME = 1.65; // game ticks
     private static final ResourceLocation GLOW = ResourceLocation.withDefaultNamespace("textures/particle/flash.png");
     private static final ResourceLocation WHITE = ResourceLocation.withDefaultNamespace("textures/misc/white.png");
+    private static BiPredicate<ItemStack, Vec3> smokeOverride;
+
+    /** Client render thread. Return true only when the replacement handled this puff. */
+    public static void setSmokeOverride(BiPredicate<ItemStack, Vec3> override) {
+        smokeOverride = override;
+    }
 
     private String socket;
     private double started;
     private long sequence;
     private boolean smoke;
+    private String preview;
     private MotionFrame.Time sampled, drawn;
     private Matrix4f worldToClip;
     private Vector3f center;
@@ -35,6 +45,11 @@ public final class FirstPersonEffects {
     private final Shells shells = new Shells();
     private SocketTransform eject;
     private long ejectRun;
+
+    /** One local puff on the next hand pass, without advancing an animation or firing a marker. */
+    public void previewSmoke(String socket) {
+        preview = socket;
+    }
 
     public void update(MotionFrame<?> frame) {
         if (sampled == frame.time()) return;
@@ -68,6 +83,7 @@ public final class FirstPersonEffects {
 
     public void clear() {
         shells.clear();
+        preview = null;
         eject = null;
         socket = null;
         smoke = false;
@@ -76,7 +92,7 @@ public final class FirstPersonEffects {
     }
 
     public void world(Matrix4fc projection, Matrix4fc view) {
-        if (smoke || eject != null) worldToClip = new Matrix4f(projection).mul(view);
+        if (smoke || preview != null || eject != null) worldToClip = new Matrix4f(projection).mul(view);
     }
 
     public void anchor(MotionFrame<?> frame, Matrix4fc modelToHand) {
@@ -85,8 +101,9 @@ public final class FirstPersonEffects {
             launchShell(modelToHand);
             eject = null;
         }
-        if (socket == null) return;
-        var position = frame.sockets().get(socket).origin().toVector3f();
+        var target = socket != null ? socket : preview;
+        if (target == null || !frame.sockets().containsKey(target)) return;
+        var position = frame.sockets().get(target).origin().toVector3f();
         RenderSystem.getModelViewMatrix().transformPosition(modelToHand.transformPosition(position));
         if (position.isFinite() && position.z < -.05f) center = position;
     }
@@ -131,20 +148,24 @@ public final class FirstPersonEffects {
         return new Matrix4f(worldToClip).invert().transformProject(ndc);
     }
 
-    public void submit(MultiBufferSource buffers) {
+    public void submit(ItemStack stack, MultiBufferSource buffers) {
+        boolean previewing = preview != null;
+        preview = null;
         if (center == null || drawn == sampled) return;
         drawn = sampled;
         var mc = Minecraft.getInstance();
-        if (smoke && worldToClip != null && mc.level != null && RoaConfig.CLIENT.firstPersonSmoke.get()) {
+        if ((smoke || previewing) && worldToClip != null && mc.level != null && RoaConfig.CLIENT.firstPersonSmoke.get()) {
             var offset = worldOffset(center, RenderSystem.getProjectionMatrix(), worldToClip);
             if (offset.isFinite() && offset.lengthSquared() < 64) {
                 Vec3 pos = mc.gameRenderer.getMainCamera().getPosition().add(offset.x, offset.y, offset.z);
-                // The level particle engine owns lifetime, drift and the user's particle limit.
-                mc.level.addParticle(ParticleTypes.SMOKE, pos.x, pos.y, pos.z, 0, .018, 0);
+                if (smokeOverride == null || !smokeOverride.test(stack, pos)) {
+                    mc.level.addParticle(ParticleTypes.SMOKE, pos.x, pos.y, pos.z, 0, .018, 0);
+                }
                 puffs++;
             }
         }
         smoke = false;
+        if (socket == null) return;
         float alpha = RoaConfig.CLIENT.flashStrength.get().floatValue();
         if (alpha <= 0) return;
         float t = (float) ((sampled.now() - started) / LIFETIME);
