@@ -10,6 +10,7 @@ import dev.ctrlneo.roa.Roa;
 import dev.ctrlneo.roa.foundation.RoaItemRenderers;
 import dev.ctrlneo.roa.foundation.utils.Reference;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -35,8 +36,14 @@ public final class RoaRigProfiles {
         for (var entry : RoaItemRenderers.RENDERERS) {
             REGISTRY.register(defaults(definition(entry.mainItem.getId().getPath())));
         }
-        event.registerReloadListener(new RigResources(REGISTRY, RoaRigProfiles::validate,
-                (id, ex) -> LogUtils.getLogger().error("Keeping previous rig {} after profile error", id, ex)));
+        var profiles = new RigResources(REGISTRY, RoaRigProfiles::validate,
+                (id, ex) -> LogUtils.getLogger().error("Keeping previous rig {} after profile error", id, ex));
+        event.registerReloadListener((ResourceManagerReloadListener) resources -> {
+            profiles.onResourceManagerReload(resources);
+            // The baked loop clock can reset even if the profile itself was unchanged.
+            var selected = GunAnimationStateManager.selected();
+            if (selected != null) selected.state().markers.suspend();
+        });
     }
 
     public static RigRegistry.Handle handle(String name) {

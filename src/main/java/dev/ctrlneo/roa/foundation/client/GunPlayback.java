@@ -1,6 +1,7 @@
 package dev.ctrlneo.roa.foundation.client;
 
 import dev.ctrlneo.ctrlmotion.api.AnimationEvents;
+import dev.ctrlneo.ctrlmotion.api.MarkerTimeline;
 import dev.ctrlneo.ctrlmotion.api.MotionFrame;
 import dev.ctrlneo.ctrlmotion.api.PoseBlend;
 import dev.ctrlneo.ctrlmotion.api.RigProfile;
@@ -12,6 +13,7 @@ public final class GunPlayback {
     public record Pose(float aim, float sprint, float reload) {}
     public record Kick(float pitch, float yaw) {}
     private final AnimationEvents<String, Kick> events = new AnimationEvents<>();
+    final MarkerTimeline markers = new MarkerTimeline();
     final MotionFrame.Sampler<Pose> frames = new MotionFrame.Sampler<>();
     private final PoseBlend aim = new PoseBlend();
     private final PoseBlend sprint = new PoseBlend();

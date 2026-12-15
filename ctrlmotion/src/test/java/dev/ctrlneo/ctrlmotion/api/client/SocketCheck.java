@@ -1,7 +1,9 @@
 package dev.ctrlneo.ctrlmotion.api.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import dev.ctrlneo.ctrlmotion.api.RigDefinition;
 import dev.ctrlneo.ctrlmotion.api.SocketBinding;
+import net.minecraft.resources.ResourceLocation;
 import mod.azure.azurelib.common.model.AzBakedModel;
 import mod.azure.azurelib.common.model.AzBone;
 import mod.azure.azurelib.common.model.AzBoneMetadata;
@@ -13,6 +15,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.List;
+import java.util.Map;
 
 public final class SocketCheck {
     public static void run() {
@@ -77,6 +80,25 @@ public final class SocketCheck {
         if (Math.hypot(eye.x, eye.y) > 1e-5 || fitted.transformDirection(binding.forward().toVector3f())
                 .distance(0, 0, -1) > 1e-5) throw new AssertionError("Stale oriented parent");
         poses.popPose();
+
+        var id = ResourceLocation.parse("example:tool");
+        var rig = new RigDefinition(id, id, id, id, "body", Map.of("sensor", "roa_aim", "unknown", "missing"));
+        liveBody.updateScale(2, .5f, 1);
+        var sockets = AnimatedSockets.sample(live, rig);
+        var sensor = sockets.get("sensor");
+        if (sensor == null || sockets.size() != 1) throw new AssertionError("Invalid socket selection");
+        var expected = frame(poses, liveBody, liveSocket);
+        var view = sensor.inSpace(poses.last().pose());
+        var point = new Vec3(expected.transformPosition(0, 1, 0, new Vector3f()));
+        if (!view.matrix().equals(expected, 1e-5f) || view.point(new Vec3(0, 16, 0)).distanceTo(point) > 1e-5
+                || view.direction(new Vec3(0, 1, 0)).distanceTo(point.subtract(view.origin()).normalize()) > 1e-5)
+            throw new AssertionError("Incorrect socket frame");
+        view.matrix().identity();
+        liveBody.updatePosition(9, 0, 0);
+        if (!view.matrix().equals(expected, 1e-5f) || AnimatedSockets.sample(live, rig).get("sensor").origin().equals(sensor.origin()))
+            throw new AssertionError("Leaked mutable transform");
+        liveSocket.updateScale(0, 0, 0);
+        if (!AnimatedSockets.sample(live, rig).isEmpty()) throw new AssertionError("Collapsed socket");
 
         var before = new Matrix4f(poses.last().pose());
         var invalid = new SocketBinding("roa_aim", SocketBinding.UP, SocketBinding.UP, Vec3.ZERO);

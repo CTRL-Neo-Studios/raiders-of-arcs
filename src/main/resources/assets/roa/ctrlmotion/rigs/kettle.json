@@ -4,7 +4,12 @@
   "texture": "roa:textures/item/weapons/kettle.png",
   "animations": "roa:animations/item/weapons/kettle.animation.json",
   "root": "transform",
-  "sockets": {"aim": "roa_aim", "camera": "roa_camera"},
+  "sockets": {"aim": "roa_aim", "camera": "roa_camera", "body": "weaponbody", "support": "leftArm"},
+  "markers": [
+    {"clip": "weapon.fire", "time": 0, "name": "action_start", "socket": "body"},
+    {"clip": "weapon.sprinting", "time": 0.0667, "name": "stride", "socket": "support"},
+    {"clip": "weapon.sprinting", "time": 0.3667, "name": "stride", "socket": "support"}
+  ],
   "layers": [
     {"role": "idle", "clip": "weapon.idle"},
     {"role": "sprint", "clip": "weapon.sprinting"},

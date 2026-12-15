@@ -76,6 +76,37 @@ public final class ScannerCheck extends AzAnimator<String, String> {
         if (!(Math.abs(actual - expected) < .001)) throw new AssertionError(actual + " != " + expected);
     }
 
+    private static void checkPlayheads() {
+        var scanner = new ScannerCheck();
+        scanner.sample(1);
+        var layer = scanner.scan;
+        var loop = layer.playhead("sweep");
+        if (!loop.looping() || !loop.clip().equals("scan") || !loop.visible()) throw new AssertionError("Missing loop");
+        scanner.sample(0);
+        if (layer.playhead("sweep").visible()) throw new AssertionError("Unmuted loop");
+        layer.stop();
+        if (layer.playhead("sweep") != null) throw new AssertionError("Stale playhead");
+        layer.weight(1);
+        layer.playOnce("scanner", "scan", 42, 2);
+        scanner.animate("scanner", 0);
+        var head = layer.playhead("sweep");
+        if (head.looping() || !head.visible() || head.run() != 42) throw new AssertionError("Invalid start " + head);
+        near(head.tick(), 2);
+        scanner.tick += 24;
+        scanner.animate("scanner", 0);
+        near(layer.playhead("sweep").tick(), 20);
+        layer.playOnce("scanner", "scan", 43, 0);
+        scanner.animate("scanner", 0);
+        if (layer.playhead("sweep").run() != 43) throw new AssertionError("Lost retrigger");
+        near(layer.playhead("sweep").tick(), 0);
+        layer.sampleAt("scanner", "scan", 44, 6, 8, 1);
+        scanner.animate("scanner", 0);
+        near(layer.playhead("sweep").tick(), 15);
+        layer.sampleAt("scanner", "scan", 44, 9, 8, 1);
+        scanner.animate("scanner", 0);
+        near(layer.playhead("sweep").tick(), 20);
+    }
+
     public static void main(String[] args) throws Exception {
         var expected = System.getProperty("ctrlmotion.testArtifact");
         if (expected != null) {
@@ -100,6 +131,7 @@ public final class ScannerCheck extends AzAnimator<String, String> {
         MotionFrameCheck.run();
         RigProfileCheck.run();
         SocketCheck.run();
+        checkPlayheads();
         HandFittingCheck.run();
         var released = new ArrayList<Key>();
         var instances = new PlaybackInstances<ScannerCheck>((key, state) -> {

@@ -1,8 +1,11 @@
 package dev.ctrlneo.roa.foundation.animations.animators;
 
+import dev.ctrlneo.ctrlmotion.api.MarkerTimeline;
 import dev.ctrlneo.ctrlmotion.api.MotionFrame;
 import dev.ctrlneo.ctrlmotion.api.RigDefinition;
 import dev.ctrlneo.ctrlmotion.api.RigProfile;
+import dev.ctrlneo.ctrlmotion.api.SocketTransform;
+import dev.ctrlneo.ctrlmotion.api.client.AnimatedSockets;
 import dev.ctrlneo.ctrlmotion.api.client.CameraTrack;
 import dev.ctrlneo.ctrlmotion.api.client.FrameAnimationTimer;
 import dev.ctrlneo.ctrlmotion.api.client.HandFitting;
@@ -22,6 +25,9 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.NotNull;
+
+import java.util.List;
+import java.util.Map;
 
 public class GunAzItemAnimator extends AzItemAnimator {
     private final RigProfile profile;
@@ -62,6 +68,14 @@ public class GunAzItemAnimator extends AzItemAnimator {
         String camera = rig.sockets().get("camera");
         var model = context().boneCache().getBakedModel();
         return CameraTrack.sample(camera == null ? null : model.getBoneOrNull(camera), strength);
+    }
+
+    public Map<String, SocketTransform> sockets() {
+        return AnimatedSockets.sample(context().boneCache().getBakedModel(), rig);
+    }
+
+    public List<MarkerTimeline.Hit> markers(MarkerTimeline timeline) {
+        return timeline.sample(profile, layers == null || profile.markers().isEmpty() ? List.of() : layers.playheads());
     }
 
     private GunAnimationLayers<ItemStack> layers;

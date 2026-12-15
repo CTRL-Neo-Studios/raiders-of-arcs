@@ -35,6 +35,12 @@ public record RigResources(RigRegistry registry, BiConsumer<RigProfile, Map<Stri
                 resources.getResourceOrThrow(rig.texture());
                 var parents = parents(read(resources, rig.geometry()));
                 var clips = read(resources, rig.animations()).getAsJsonObject("animations");
+                for (var marker : profile.markers()) {
+                    if (!clips.has(marker.clip())) throw new IllegalArgumentException("Missing marker clip " + marker.clip());
+                    var clip = clips.getAsJsonObject(marker.clip());
+                    if (clip.has("animation_length") && !(marker.time() <= clip.get("animation_length").getAsDouble()))
+                        throw new IllegalArgumentException("Marker past end of clip " + marker);
+                }
                 validateHost.accept(profile, parents);
                 handle.replace(profile, parents, clips.keySet());
             } catch (IOException | RuntimeException ex) {

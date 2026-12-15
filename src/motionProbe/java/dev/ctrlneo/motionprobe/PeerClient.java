@@ -52,6 +52,7 @@ final class PeerClient {
     private static double previousTick;
     private static String last = "";
     private static PlaybackInstances.Instance<?> lastPlayback;
+    private static int actionStarts;
     private static boolean sawCamera, sawZoom, sawImpulse, sawDetail;
     private static final long deadline = System.nanoTime() + 110_000_000_000L;
 
@@ -141,6 +142,14 @@ final class PeerClient {
         if (!ready) {
             // Make the full four-tick fade observable even at a low render rate.
             RoaConfig.CLIENT.actionBlendSeconds.set(.2);
+            GunAnimationStateManager.onMarker(event -> {
+                if (!event.marker().name().equals("action_start")) return;
+                actionStarts++;
+                if (!OWNER || event.frame() != GunAnimationStateManager.frame()
+                        || !event.hit().layer().equals("fire") || event.socket().isEmpty()
+                        || !event.source().holder().equals(mc.player.getUUID()))
+                    poseError = "Marker delivered with wrong playback, frame or socket";
+            });
             ready = true;
             PeerRun.signal(PeerRun.ROLE + "Ready", "yes");
         }
@@ -183,6 +192,7 @@ final class PeerClient {
             return;
         }
         if (frame == 245) {
+            require(actionStarts == (OWNER ? 1 : 0), "Unexpected action marker count " + actionStarts);
             require(sawAim && (!OWNER || sawSprint && aimDuringBlend), "Missing sprint-to-aim blend");
             require(sawBare && sawOptic, "Missing bare or equipped stack");
             require(copies.size() == 2, "Expected two item identities: " + copies);

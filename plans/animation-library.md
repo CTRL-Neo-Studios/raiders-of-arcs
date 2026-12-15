@@ -91,6 +91,17 @@ Profiles are immutable. Unchanged data retains its identity across reloads. A ch
 
 The [RoA profiles](../README.md#rig-profiles) supply the asset names, layer order, masks, transitions, sockets and hand bindings shared with Blockbench. RoA owns the six roles, the local reload policy and the `fire_controller` layer ID. Other consumers can define different roles.
 
+### Marker sampling
+
+Each playback owns a [MarkerTimeline](../ctrlmotion/src/main/java/dev/ctrlneo/ctrlmotion/api/MarkerTimeline.java). After evaluating the animator, collect each active layer's `playhead(role)` in profile order, skipping nulls. Call `timeline.sample(profile, playheads)` once. A custom evaluator can supply playheads in fractional clip ticks directly. Use a new run ID for a new one-shot, even when replaying the same clip.
+
+- A new run includes time zero through its first sample. Subsequent calls include markers after the previous sample through the new sample, in time order. Equal times keep declaration order. Repeated samples emit nothing.
+- A decrease on a forward loop signals one wrap. Sample the old tail before the new head. For a one-shot, retain the high-water mark on clock corrections. Stopping a layer discards its remaining markers. Muted layers advance silently.
+- Call `suspend()` while the view is hidden or when rebaking resources. The first sample after suspension or profile replacement establishes a new baseline. This prevents a burst of missed events.
+- Capture [AnimatedSockets](../ctrlmotion/src/main/java/dev/ctrlneo/ctrlmotion/api/client/AnimatedSockets.java) from the same model after modifiers. Store the snapshots and hits on `MotionFrame`. Publish the committed frame once via a host-owned [MarkerBus](../ctrlmotion/src/main/java/dev/ctrlneo/ctrlmotion/api/MarkerBus.java). The callback receives the source key, layer, run, marker, frame and optional socket. The host chooses the lifetime of its subscriptions.
+
+RoA supplies [example profiles and a client callback](../README.md#animated-sockets-and-markers). Its integration test sends a duplicate action notification and checks one callback with the owner's frame and socket, with no delivery to the observer.
+
 ## Building and distributing
 
 **Development.** Each main source set is bound once in ModDevGradle runs. RoA uses a compile-only dependency plus an explicit test runtime dependency. This keeps a loose library JAR off the game classpath. The isolated bundle run disables both source bindings and stages the packaged RoA JAR in its own mods folder.

@@ -1,6 +1,7 @@
 package dev.ctrlneo.ctrlmotion.api.client;
 
 import dev.ctrlneo.ctrlmotion.api.AnimationEvents;
+import dev.ctrlneo.ctrlmotion.api.MarkerTimeline;
 import dev.ctrlneo.ctrlmotion.api.RigProfile;
 import mod.azure.azurelib.common.animation.AzAnimator;
 import mod.azure.azurelib.common.animation.controller.AzAnimationController;
@@ -20,7 +21,21 @@ public final class AnimationLayer<T> {
     private final AzAnimationController<T> controller;
     private AzBakedModel boundModel;
     private long lastEvent;
+    private long playingEvent;
     private boolean receivedEvent;
+    private boolean looping;
+    private boolean atEnd;
+
+    /** Read after animation evaluation. Natural completion includes the final marker interval. */
+    public MarkerTimeline.Playhead playhead(String role) {
+        var current = controller.currentAnimation();
+        if (current == null || (!looping && !receivedEvent)) return null;
+        String clip = current.animation().name();
+        double length = current.animation().length();
+        double tick = atEnd ? length : controller.sampleTick();
+        if (controller.stateMachine().isStopped() && tick < length) return null;
+        return new MarkerTimeline.Playhead(role, clip, looping ? 0 : playingEvent, tick, looping, controller.weight() > 0);
+    }
 
     public AnimationLayer(AzAnimator<?, T> animator, AzAnimationControllerContainer<T> controllers, String id) {
         if (id.isBlank() || controllers.getOrNull(id) != null)
@@ -64,6 +79,8 @@ public final class AnimationLayer<T> {
             return;
         }
 
+        looping = false;
+        atEnd = elapsed >= duration;
         double speed = animation.length() / duration;
         double sample = Math.clamp(elapsed * speed, 0, Math.nextDown(animation.length()));
         if (!receivedEvent || lastEvent != event || controller.stateMachine().isStopped()
@@ -75,7 +92,7 @@ public final class AnimationLayer<T> {
                     properties -> properties.withAnimationSpeed(speed).withStartTickOffset(sample));
             controller.run(AzDispatchSide.CLIENT, sequence.toAnimationSequence());
             receivedEvent = true;
-            lastEvent = event;
+            playingEvent = lastEvent = event;
         } else {
             controller.controllerTimer().seek(sample);
         }
@@ -85,7 +102,7 @@ public final class AnimationLayer<T> {
     public void stop() {
         if (!controller.stateMachine().isStopped()) controller.stateMachine().stop();
         weight(0);
-        receivedEvent = false;
+        receivedEvent = looping = atEnd = false;
     }
 
     /** First requested clip, available even before AzureLib samples its first frame. */
@@ -96,6 +113,8 @@ public final class AnimationLayer<T> {
 
     /** Keep a running loop's phase when its weight goes to zero. Missing clips are optional. */
     public void loop(T item, String clip, float weight) {
+        looping = true;
+        atEnd = false;
         weight(weight);
         var playing = controller.currentAnimation();
         if (playing == null && weight <= 0) return;
@@ -121,6 +140,8 @@ public final class AnimationLayer<T> {
         lastEvent = event;
         var animation = animator.getAnimation(item, clip);
         if (animation != null && age < animation.length()) {
+            looping = atEnd = false;
+            playingEvent = event;
             if (!controller.stateMachine().isStopped()) controller.stateMachine().stop();
             var sequence = AzSequence.create().then(clip, AzPlayBehaviors.PLAY_ONCE,
                     properties -> properties.withStartTickOffset(age));

@@ -20,7 +20,7 @@ public final class RigProfileJson {
         try {
             var doc = JsonParser.parseReader(reader).getAsJsonObject();
             fields(doc, "version", "geometry", "texture", "animations", "root", "sockets", "layers",
-                    "hands", "aim_socket", "transitions");
+                    "hands", "aim_socket", "transitions", "markers");
             if (number(doc.get("version"), "version") != 1) throw new IllegalArgumentException("Unsupported version");
             var sockets = new HashMap<String, String>();
             var names = object(doc, "sockets");
@@ -68,7 +68,16 @@ public final class RigProfileJson {
                 aim = new SocketBinding(text(socket, "bone"), vector(socket, "forward", SocketBinding.FORWARD),
                         vector(socket, "up", SocketBinding.UP), vector(socket, "eye_offset", Vec3.ZERO));
             }
-            return new RigProfile(rig, layers, transitions, hands, aim);
+            var markers = new ArrayList<RigProfile.Marker>();
+            if (doc.has("markers")) {
+                for (var entry : doc.getAsJsonArray("markers")) {
+                    var m = entry.getAsJsonObject();
+                    fields(m, "clip", "time", "name", "socket");
+                    markers.add(new RigProfile.Marker(text(m, "clip"), number(m.get("time"), "time"),
+                            text(m, "name"), m.has("socket") ? text(m, "socket") : null));
+                }
+            }
+            return new RigProfile(rig, layers, transitions, hands, aim, markers);
         } catch (RuntimeException ex) {
             throw new IllegalArgumentException("Invalid rig " + id + " (" + ex.getMessage() + ")", ex);
         }

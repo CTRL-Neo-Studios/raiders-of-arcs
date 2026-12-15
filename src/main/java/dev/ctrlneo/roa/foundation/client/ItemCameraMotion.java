@@ -37,7 +37,8 @@ public final class ItemCameraMotion {
             RecoilManager.sample(player, (double) player.tickCount + fraction);
             return;
         }
-        state.frames.sample(++frameId, player.tickCount, fraction, time -> {
+        var source = GunAnimationStateManager.selected().key();
+        var frame = state.frames.sample(++frameId, player.tickCount, fraction, time -> {
             float aim = state.aimWeight(time.partialTick());
             float sprint = state.sprintWeight(time.partialTick());
             state.events().dispatch(time.now(), action -> {
@@ -47,19 +48,20 @@ public final class ItemCameraMotion {
             var stack = player.getMainHandItem();
             var stats = GunUtils.getEffectiveStats(stack);
             double zoom = MotionFrame.zoom(stats == null ? 1 : stats.fovZoomMultiplier(), aim);
-            float reload = 0;
-            var camera = MotionFrame.Rotation.ZERO;
             if (mc.getCameraEntity() == player && mc.options.getCameraType().isFirstPerson()
                     && !mc.options.hideGui && !player.isSpectator() && !player.isSleeping()
                     && AzItemRendererRegistry.getOrNull(stack.getItem()) instanceof GunItemRenderer renderer) {
-                var animator = renderer.sample(player, stack, GunAnimationStateManager.selected().key().view(), time);
+                var animator = renderer.sample(player, stack, source.view(), time);
                 if (animator != null) {
-                    reload = animator.reloadWeight();
-                    camera = animator.camera(RoaConfig.CLIENT.cameraMotion.get().floatValue());
+                    var camera = animator.camera(RoaConfig.CLIENT.cameraMotion.get().floatValue());
+                    return new MotionFrame<>(time, new GunPlayback.Pose(aim, sprint, animator.reloadWeight()),
+                            camera, zoom, impulse, animator.sockets(), animator.markers(state.markers));
                 }
             }
-            return new MotionFrame<>(time, new GunPlayback.Pose(aim, sprint, reload), camera, zoom, impulse);
+            state.markers.suspend();
+            return new MotionFrame<>(time, new GunPlayback.Pose(aim, sprint, 0), MotionFrame.Rotation.ZERO, zoom, impulse);
         });
+        GunAnimationStateManager.markers.publish(source, frame);
     }
 
     @SubscribeEvent

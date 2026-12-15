@@ -56,6 +56,36 @@ Each RoA item using `.gunRenderer()` gets a CtrlMotion registration under its it
 
 Restart once after updating Java. For subsequent asset edits in development run `gradlew.bat processResources`, then press **F3+T**. The highest-priority resource pack supplies the complete file. A missing profile uses the legacy rig. An invalid profile logs its ID and keeps the last valid settings for that rig. Check the exported geometry, clips and texture as well. Reverting a profile does not restore separately replaced assets.
 
+### Animated sockets and markers
+
+Any group can be a socket. Use an empty child group for an independently positioned pivot, or bind an existing bone directly. Choose a stable name for the binding so different models can expose the same socket. The following fields belong in the rig profile. Keep the other bindings you already use.
+
+```json
+{
+  "sockets": {"aim": "roa_aim", "camera": "roa_camera", "support": "leftArm"},
+  "markers": [
+    {"clip": "weapon.sprinting", "time": 0.0667, "name": "stride", "socket": "support"},
+    {"clip": "weapon.sprinting", "time": 0.3667, "name": "stride", "socket": "support"}
+  ]
+}
+```
+
+Use the actual clip name and time in **seconds**. A marker may omit `socket`. Use a distinct entry for each beat, including sequential clip variants. A marker requires its clip to exist even if the corresponding layer is optional. Invalid references, duplicate entries and times outside an explicitly declared clip length reject the profile.
+
+RoA publishes local first-person main-hand cues on the render thread. This example records the model-space positions of the two stride beats. Register once during client setup and close the subscription when the listener is no longer needed.
+
+```java
+var subscription = GunAnimationStateManager.onMarker(event -> {
+    if (event.marker().name().equals("stride")) {
+        event.socket().ifPresent(socket -> LogUtils.getLogger().debug("Stride at {}", socket.origin()));
+    }
+});
+```
+
+For continuous motion, read `GunAnimationStateManager.frame()` and look up `frame.sockets().get("support")`. The frame can be absent without an active item. Missing or collapsed sockets have no entry. Each snapshot includes animated parents and hand fitting. Coordinates are in model space before item display, view alignment and projection. `origin()` returns blocks, `point(offset)` takes local model pixels, and `direction(axis)` returns a normalized direction. Use `inSpace(parentMatrix)` to apply an additional host transform.
+
+Markers are cosmetic. RoA sends no extra packets and plays no sound or particle effect by default. If a frame skips several markers, each callback receives the same finished pose for that frame. See [CtrlMotion marker sampling](plans/animation-library.md#marker-sampling) for the playback rules.
+
 ### Tuning the motion
 
 Start the updated client once to generate the **[animation]** section of `config/roa-client.toml` (under `run/` in development). Use matching builds on the server and client. The new `roa:shot_motion` payload replaces the separate recoil packet and AzureLib fire command.
@@ -143,6 +173,7 @@ In Animate mode, choose **View → Show RoA Preview Panel** (v1.4.1 or later). T
 If an older pinned camera button shows guides without a panel, turn it off using that same button before reloading **RoA First Person View** in **File → Plugins**. Version 1.4.1 reconnects pinned actions on reload.
 
 - **Rig profile** (v1.6.0) reads the matching [profile](#rig-profiles) for desktop projects saved under `assets/<namespace>/geo/item/weapons/`. Use **Import** for other paths or web projects. **Edit JSON → Apply** changes the preview. **Export** opens a save dialog on desktop and includes the pivot, host socket, per-hand settings and JSON edits. **Reset preview** rereads the saved profile. For new rigs, check the generated asset names and set a valid fire mask before exporting.
+- **Sockets & markers** (v1.7.0) displays the selected socket's axes while the section is open. Choose a bone, name it and click **Bind socket**. Select the animation, scrub to the desired time, enter a marker name and click **Add at playhead**. Choose **None** for an unbound cue. **Jump to** pauses at the selected marker and shows its socket. Save via **Rig profile → Export**. These edits stay in the profile and leave the model and keyframes unchanged.
 - **Selected clip** follows Blockbench playback and scrubbing. The profile's aim clip and `weapon.aim_fire` use full aim alignment. Use this mode for editing individual clips, including reload.
 - **Blend layers** samples idle, sprint and aim in profile order with their masks at the timeline time. Sliders represent the effective pose weights. Drag either slider or click **Idle**, **Sprint** or **Aim** for a preset. The selected animation and keyframes stay unchanged. Missing clips are reported in the panel.
 - **[Hands & IK](#previewing-hand-targets)** shows both wrist positions, hand targets and elbow bends. Use **Orbit rig** to see outside the first-person frame.

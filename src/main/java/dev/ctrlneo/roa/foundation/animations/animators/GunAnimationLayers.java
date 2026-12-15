@@ -1,6 +1,7 @@
 package dev.ctrlneo.roa.foundation.animations.animators;
 
 import dev.ctrlneo.ctrlmotion.api.AnimationEvents;
+import dev.ctrlneo.ctrlmotion.api.MarkerTimeline;
 import dev.ctrlneo.ctrlmotion.api.RigProfile;
 import dev.ctrlneo.ctrlmotion.api.client.AnimationLayer;
 import dev.ctrlneo.roa.foundation.animations.controller.GunAnimatorController;
@@ -12,10 +13,14 @@ import mod.azure.azurelib.common.animation.AzAnimator;
 import mod.azure.azurelib.common.animation.controller.AzAnimationControllerContainer;
 import mod.azure.azurelib.common.animation.controller.AzBoneMask;
 
-import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /** One set per animator. Later controllers override the channels they actually key. */
 final class GunAnimationLayers<T> {
+    private final Map<String, AnimationLayer<T>> layers = new LinkedHashMap<>();
     private final AnimationLayer<T> idle, sprint, aim, draw, fire, action;
     private final String idleClip, sprintClip, aimClip, drawClip, fireClip, reloadClip;
     private final RigProfile.Transition fade;
@@ -30,7 +35,6 @@ final class GunAnimationLayers<T> {
     private double poseWeight;
 
     GunAnimationLayers(AzAnimator<?, T> animator, AzAnimationControllerContainer<T> controllers, RigProfile profile) {
-        var layers = new HashMap<String, AnimationLayer<T>>();
         for (var spec : profile.layers()) {
             String role = spec.role();
             var layer = new AnimationLayer<>(animator, controllers, role.equals("fire") ? "fire_controller" : role);
@@ -61,6 +65,15 @@ final class GunAnimationLayers<T> {
         sprint.loop(stack, sprintClip, sprintWeight);
         aim.loop(stack, aimClip, aimWeight);
         draw.weight((1 - aimWeight) * (1 - sprintWeight) * draw.fadeOut(fadeTicks, fade));
+    }
+
+    List<MarkerTimeline.Playhead> playheads() {
+        var heads = new ArrayList<MarkerTimeline.Playhead>(layers.size());
+        layers.forEach((role, layer) -> {
+            var head = layer.playhead(role);
+            if (head != null) heads.add(head);
+        });
+        return heads;
     }
 
     float reloadWeight() {

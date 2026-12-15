@@ -4,6 +4,7 @@ import net.minecraft.resources.ResourceLocation;
 
 import java.io.StringReader;
 import java.util.Map;
+import java.util.List;
 import java.util.Set;
 
 /** Exercise the registration contract without a client, the game registry or a host mod. */
@@ -36,7 +37,58 @@ public final class RigProfileCheck {
         }
     }
 
+    private static void checkMarkers() {
+        var json = JSON.replace("\"version\":1,", """
+                "version":1, "markers":[
+                  {"clip":"ready","time":1,"name":"end"},
+                  {"clip":"ready","time":0,"name":"start","socket":"display"},
+                  {"clip":"ready","time":0.5,"name":"pulse"},
+                  {"clip":"ready","time":0.5,"name":"echo"}],
+                """);
+        var profile = parse(json);
+        reject(() -> parse(json.replace("echo", "pulse")));
+        reject(() -> parse(json.replace("0.5", "-1")));
+        reject(() -> parse(json.replace("\"socket\":\"display\"", "\"socket\":\"absent\"")));
+        reject(() -> parse(json.replace("\"ready\",\"time\"", "\"absent\",\"time\"")).validate(PARENTS, Set.of("ready")));
+        var timeline = new MarkerTimeline();
+        var first = new MarkerTimeline.Playhead("a", "ready", 1, 0, true, true);
+        var start = timeline.sample(profile, List.of(first));
+        check(start, "start");
+        check(timeline.sample(profile, List.of(first)));
+        check(timeline.sample(profile, List.of(new MarkerTimeline.Playhead("a", "ready", 1, 18, true, true))), "pulse", "echo");
+        check(timeline.sample(profile, List.of(first)), "end", "start");
+        check(timeline.sample(profile, List.of(new MarkerTimeline.Playhead("a", "ready", 1, 11, true, false))));
+        check(timeline.sample(profile, List.of(new MarkerTimeline.Playhead("a", "ready", 1, 15, true, true))));
+        var second = new MarkerTimeline.Playhead("b", "ready", 2, 10, false, true);
+        check(timeline.sample(profile, List.of(second)), "start", "pulse", "echo");
+        check(timeline.sample(profile, List.of(new MarkerTimeline.Playhead("b", "ready", 2, 0, false, true))));
+        check(timeline.sample(profile, List.of(second)));
+        check(timeline.sample(profile, List.of(new MarkerTimeline.Playhead("b", "ready", 3, 0, false, true))), "start");
+        timeline.suspend();
+        check(timeline.sample(profile, List.of(second)));
+        check(timeline.sample(parse(json), List.of(first)));
+        var frame = new MotionFrame<>(new MotionFrame.Time(1, 0, 0), "pose", MotionFrame.Rotation.ZERO, 1,
+                new ImpulseTrack.Sample(0, 0, 0, 0), Map.of("display", new SocketTransform(new org.joml.Matrix4f())), start);
+        var bus = new MarkerBus<String, String>();
+        var seen = new java.util.ArrayList<String>();
+        try (var ignored = bus.subscribe(event -> {
+            if (event.socket().orElseThrow() != frame.sockets().get("display") || event.frame() != frame)
+                throw new AssertionError("Wrong marker snapshot");
+            seen.add(event.source());
+        })) {
+            bus.publish("scanner", frame);
+        }
+        bus.publish("stale", frame);
+        if (!seen.equals(List.of("scanner"))) throw new AssertionError("Subscription leak");
+    }
+
+    private static void check(List<MarkerTimeline.Hit> hits, String... names) {
+        if (!hits.stream().map(h -> h.marker().name()).toList().equals(List.of(names)))
+            throw new AssertionError("Bad crossings " + hits);
+    }
+
     public static void run() {
+        checkMarkers();
         var registry = new RigRegistry();
         var fallback = parse(JSON);
         var handle = registry.register(fallback);

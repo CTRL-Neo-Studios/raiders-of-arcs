@@ -1,5 +1,6 @@
 package dev.ctrlneo.roa.foundation.client;
 
+import dev.ctrlneo.ctrlmotion.api.MarkerBus;
 import dev.ctrlneo.ctrlmotion.api.MotionFrame;
 import dev.ctrlneo.ctrlmotion.api.PlaybackInstances;
 import dev.ctrlneo.ctrlmotion.api.PlaybackInstances.Hand;
@@ -17,9 +18,17 @@ import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /** Only the local first-person hands play clips. World and inventory passes never acquire playback. */
 public final class GunAnimationStateManager {
+    static final MarkerBus<Key, GunPlayback.Pose> markers = new MarkerBus<>();
+
+    /** Local main-hand cues, delivered after the frame has been committed on the render thread. */
+    public static MarkerBus.Subscription onMarker(Consumer<MarkerBus.Event<Key, GunPlayback.Pose>> listener) {
+        return markers.subscribe(listener);
+    }
+
     private static final PlaybackInstances<GunPlayback> sessions = new PlaybackInstances<>((key, state) -> {
         state.release();
         discardAnimator(state.viewAlias == null ? key.item() : state.viewAlias);

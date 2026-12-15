@@ -81,7 +81,7 @@
         };
         const vector = v => Array.isArray(v) && v.length === 3 && v.every(x => Number.isFinite(Math.fround(x)) && typeof x === 'number');
         const text = v => typeof v === 'string' && v.trim();
-        fields(p, ['version','geometry','texture','animations','root','sockets','layers','transitions','hands','aim_socket']);
+        fields(p, ['version','geometry','texture','animations','root','sockets','layers','transitions','hands','aim_socket','markers']);
         check(p.version === 1, 'profile version');
         for (const key of ['geometry','texture','animations'])
             check(text(p[key]) && /^[a-z0-9_.-]+:[a-z0-9_./-]+$/.test(p[key]), key);
@@ -91,7 +91,22 @@
         if (p.sockets !== undefined) {
             fields(p.sockets);
             for (const [role, bone] of Object.entries(p.sockets))
-                check((role === 'aim' ? groups : bones).has(bone), role + ' socket ' + bone);
+                check(text(role) && (role === 'aim' ? groups : bones).has(bone), role + ' socket ' + bone);
+        }
+        if (p.markers !== undefined) {
+            check(Array.isArray(p.markers), 'markers');
+            const seen = new Set();
+            for (const marker of p.markers) {
+                fields(marker, ['clip','time','name','socket']);
+                const {clip, time, name, socket} = marker;
+                const animation = Animation.all.find(a => a.name === clip);
+                check(text(name) && text(clip) && animation, 'marker name or clip ' + clip);
+                check(Number.isFinite(time) && time >= 0 && time <= animation.length, 'marker time on ' + clip);
+                check(socket === undefined || (text(socket) && Object.hasOwn(p.sockets || {}, socket)), 'marker socket ' + socket);
+                const key = JSON.stringify([clip, time, name, socket]);
+                check(!seen.has(key), 'duplicate marker ' + name);
+                seen.add(key);
+            }
         }
         const roles = new Set(['idle','sprint','aim','draw','fire','reload']);
         check(Array.isArray(p.layers), 'layers');
@@ -213,6 +228,108 @@
         });
     }
 
+    function mountCues(state, find, field) {
+        const o = state.options, panel = find('.cues'), status = find('.cue-status');
+        const socket = field('cueSocket'), bone = field('cueBone'), alias = field('cueAlias');
+        const list = field('cueList'), name = field('cueName'), clock = find('.cue-time');
+        const selectedClip = () => Animation.selected?.name;
+        const seconds = () => typeof Timeline === 'undefined' ? 0 : Timeline.time;
+        const bindings = () => {
+            const map = {...o.profile.sockets};
+            if (o.pivot) map.aim = o.pivot;
+            else delete map.aim;
+            return map;
+        };
+        let previousClip, previousBones, previousPivot, markers;
+        function populate(selected) {
+            boneChoices(socket, Object.keys(bindings()), selected);
+            socket.onchange();
+        }
+        socket.onchange = () => {
+            alias.value = socket.value;
+            bone.value = bindings()[socket.value] || '';
+            status.textContent = '';
+        };
+        function refresh() {
+            const clip = previousClip = selectedClip();
+            markers = (o.profile.markers || []).filter(m => m.clip === clip).sort((a,b) => a.time - b.time);
+            list.replaceChildren();
+            markers.forEach((m, i) => list.add(new Option(m.time + 's · ' + m.name + (m.socket ? ' @ ' + m.socket : ''), i)));
+            if (!markers.length) list.add(new Option('No markers', ''));
+        }
+        function edit(change) {
+            try {
+                if (!find('.profile-editor').hidden) throw new Error('Apply or cancel the JSON edit first.');
+                const profile = structuredClone(o.profile);
+                profile.sockets = bindings();
+                const selected = change(profile);
+                validateProfile(profile);
+                o.profile = profile;
+                populate(selected);
+                refresh();
+                o.source = status.textContent = find('.profile-status').textContent = 'Edited in preview · export to save';
+            } catch (error) { status.textContent = error.message; }
+        }
+        find('.cue-bind').onclick = () => edit(p => {
+            const role = alias.value.trim();
+            if (!role || !bone.value) throw new Error('Choose a bone and enter a socket name.');
+            if (role === 'aim') throw new Error('Edit the aim socket using Pivot.');
+            p.sockets = {...p.sockets, [role]: bone.value};
+            return role;
+        });
+        find('.cue-unbind').onclick = () => edit(p => {
+            if (!socket.value || ['aim','camera'].includes(socket.value)) throw new Error('Choose a custom socket.');
+            if (p.markers?.some(m => m.socket === socket.value)) throw new Error('Remove markers using this socket first.');
+            delete p.sockets[socket.value];
+            return '';
+        });
+        find('.cue-add').onclick = () => edit(p => {
+            if (!selectedClip() || !name.value.trim()) throw new Error('Select a clip and enter a marker name.');
+            const m = {clip:selectedClip(), time:seconds(), name:name.value.trim()};
+            if (socket.value) m.socket = socket.value;
+            (p.markers ??= []).push(m);
+            return socket.value;
+        });
+        find('.cue-delete').onclick = () => edit(p => {
+            const marker = markers[list.value];
+            if (!marker) throw new Error('Select a marker.');
+            p.markers.splice(o.profile.markers.indexOf(marker), 1);
+            return socket.value;
+        });
+        find('.cue-jump').onclick = () => {
+            const marker = markers[list.value];
+            if (!marker) return;
+            populate(marker.socket || '');
+            Timeline.pause();
+            Timeline.setTime(marker.time);
+            Animator.preview();
+        };
+        state.previewCue = camera => {
+            if (!panel.open) return null;
+            const bones = Group.all.map(g => g.name), signature = JSON.stringify(bones);
+            if (signature !== previousBones || previousPivot !== o.pivot) {
+                previousBones = signature;
+                previousPivot = o.pivot;
+                boneChoices(bone, bones, bone.value);
+                populate(socket.value);
+            }
+            if (!markers || previousClip !== selectedClip()) refresh();
+            const t = seconds(), next = markers.find(m => m.time >= t);
+            const message = (selectedClip() || 'No clip') + ' · ' + t.toFixed(3) + 's' +
+                (next ? ' → ' + next.name + ' at ' + next.time + 's' : '');
+            if (clock.textContent !== message) clock.textContent = message;
+            if (!socket.value) return null;
+            const target = bindings()[socket.value];
+            const mesh = Group.all.find(g => g.name === target)?.mesh;
+            if (!mesh) return null;
+            const frame = new THREE.Matrix4().multiplyMatrices(camera.matrixWorldInverse, mesh.matrixWorld);
+            if (!frame.determinant() || !frame.elements.every(Number.isFinite)) return null;
+            const pivot = new THREE.Vector3().setFromMatrixPosition(frame);
+            return {pivot, anchor:pivot, right:new THREE.Vector3(1,0,0).transformDirection(frame),
+                up:new THREE.Vector3(0,1,0).transformDirection(frame), forward:new THREE.Vector3(0,0,-1).transformDirection(frame)};
+        };
+    }
+
     function boneChoices(select, names, value, allowPoint = false) {
         select.replaceChildren(new Option('None', ''));
         if (allowPoint) select.add(new Option('Preview point', pointTarget));
@@ -326,11 +443,11 @@
             <style>
                 .roa_preview {padding: 6px 10px 12px; overflow: auto; min-height:0; width:100%}
                 .roa_preview label {display:flex; align-items:center; gap:6px; min-height:26px; margin:2px 0}
-                .roa_preview select, .roa_preview input[type=range] {min-width:0; flex:1; width:100%}
+                .roa_preview select, .roa_preview input[type=range], .roa_preview input[type=text] {min-width:0; flex:1; width:100%}
                 .roa_preview select {appearance:auto; cursor:pointer}
                 .roa_preview input[type=checkbox] {appearance:auto; min-width:16px; height:16px; accent-color:var(--color-accent)}
                 .roa_preview input[type=checkbox]::before {content:none}
-                .roa_preview select, .roa_preview input[type=number] {
+                .roa_preview select, .roa_preview input[type=number], .roa_preview input[type=text] {
                     background:var(--color-back); color:var(--color-text); border:1px solid var(--color-border);
                     border-radius:3px; padding:2px 4px; height:24px
                 }
@@ -365,6 +482,19 @@
                         style="width:100%;height:260px;white-space:pre;font-family:monospace;font-size:12px"></textarea>
                     <div class="row"><button class="profile-apply">Apply</button><button class="profile-cancel">Cancel</button></div>
                 </div>
+            </details>
+            <details class="cues"><summary>Sockets &amp; markers</summary>
+                <label><span>Socket</span><select name="cueSocket"></select></label>
+                <label><span>Name</span><input type="text" name="cueAlias" placeholder="New socket"></label>
+                <label><span>Bone</span><select name="cueBone"></select></label>
+                <div class="row"><button class="cue-bind">Bind socket</button><button class="cue-unbind">Remove socket</button></div>
+                <div class="legend cue-time"></div>
+                <label><span>Marker</span><input type="text" name="cueName" placeholder="Marker name"></label>
+                <div class="legend">Markers use the selected socket. Choose None for an unbound marker.</div>
+                <div class="row"><button class="cue-add">Add at playhead</button></div>
+                <label><span>On clip</span><select name="cueList"></select></label>
+                <div class="row"><button class="cue-jump">Jump to</button><button class="cue-delete">Remove marker</button></div>
+                <div class="legend cue-status" role="status"></div>
             </details>
             <details class="hands"><summary>Hands &amp; IK</summary>
                 <div class="row"><label><input type="checkbox" name="handGuides"> Show hand guides</label>
@@ -408,6 +538,7 @@
         }
         range('.hand-weight', 'handFit', 'Fit');
         mountProfile(state, find);
+        mountCues(state, find, field);
         mountHands(state, find, field);
         range('.weights', 'aim', 'ADS');
         range('.weights', 'sprint', 'Sprint');
@@ -774,7 +905,7 @@
         }
         line(offset, pivot.z < -camera.near ? pivot : anchor);
         const length = -anchor.z * .13 * Math.tan(camera.fov * Math.PI / 360);
-        const right = new THREE.Vector3().crossVectors(forward, up).normalize();
+        const right = socket.right || new THREE.Vector3().crossVectors(forward, up).normalize();
         line(x, anchor.clone().addScaledVector(right, length));
         line(y, anchor.clone().addScaledVector(up, length));
         line(z, anchor.clone().addScaledVector(forward, length));
@@ -1004,6 +1135,7 @@
                 'Fit ' + (socket ? Math.round(aim * 100) : 0) + '% · ' + label;
             const status = [info, ...notes].join(' — ');
             if (state.status.textContent !== status) state.status.textContent = status;
+            drawSocket(state.cueAxes, view.camPers, state.previewCue(view.camPers));
             drawSocket(state.axes, view.camPers, o.gizmo && socket &&
                 (align ? resolveSocket(groups, view.camPers, o, []) : socket));
             for (const side of sides)
@@ -1116,6 +1248,8 @@
         session = {view, saved, display, model: Project.model_3d, previous: new THREE.Matrix4(),
             options: options(Project), ...framing(view)};
         session.axes = socketOverlay(session.overlay);
+        session.cueAxes = socketOverlay(session.overlay);
+        session.cueAxes.className = 'roa-cue-axes';
         session.guides = Object.fromEntries(sides.map(side => [side, handOverlay(session.overlay, side)]));
         mountControls(session);
         updateInterfacePanels();
@@ -1130,7 +1264,7 @@
         author: 'Raiders of ARCs',
         icon: 'videocam',
         description: 'Preview Minecraft hand targets, two-bone IK, socket alignment, layer blends and camera animation in AzureLib projects.',
-        version: '1.6.0',
+        version: '1.7.0',
         min_version: '5.2.0',
         variant: 'both',
         onload() {

@@ -8,7 +8,6 @@ import mod.azure.azurelib.common.model.AzBone;
 import mod.azure.azurelib.common.render.AzLayerRenderer;
 import mod.azure.azurelib.common.render.item.AzItemModelRenderer;
 import mod.azure.azurelib.common.render.item.AzItemRendererPipeline;
-import mod.azure.azurelib.common.util.client.RenderUtils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Quaternionf;
@@ -39,9 +38,7 @@ public class MotionItemRenderer extends AzItemModelRenderer {
         poses.pushPose();
         float x, y;
         try {
-            applyParents(poses, model, socket.getParent());
-            RenderUtils.translateMatrixToBone(poses, socket);
-            RenderUtils.translateToPivotPoint(poses, socket);
+            AnimatedSockets.pivot(poses, model, socket);
             x = poses.last().pose().m30();
             y = poses.last().pose().m31();
         } finally {
@@ -69,11 +66,7 @@ public class MotionItemRenderer extends AzItemModelRenderer {
         float depth;
         poses.pushPose();
         try {
-            applyParents(poses, model, socket.getParent());
-            RenderUtils.translateMatrixToBone(poses, socket);
-            RenderUtils.translateToPivotPoint(poses, socket);
-            RenderUtils.rotateMatrixAroundBone(poses, socket);
-            RenderUtils.scaleMatrixForBone(poses, socket);
+            AnimatedSockets.pivot(poses, model, socket);
             var frame = poses.last().pose();
             depth = frame.m32();
             anchor = frame.transformPosition(binding.eyeOffset().toVector3f().mul(1f / 16));
@@ -95,13 +88,5 @@ public class MotionItemRenderer extends AzItemModelRenderer {
         pose.pose().rotateLocal(correction).translateLocal(shift.x, shift.y, shift.z);
         pose.normal().rotateLocal(correction);
         return true;
-    }
-
-    private static void applyParents(PoseStack poses, AzBakedModel model, AzBone bone) {
-        if (bone == null) return;
-        // AzureLib deep copies share metadata. Parent links can point back to
-        // the template, so read the actual transforms from this render's copy.
-        applyParents(poses, model, bone.getParent());
-        RenderUtils.prepMatrixForBone(poses, model == null ? bone : model.getBoneOrNull(bone.getName()));
     }
 }

@@ -10,18 +10,39 @@ import java.util.Set;
 
 /** Immutable profile. Role names and gameplay semantics belong to the consumer. */
 public record RigProfile(RigDefinition rig, List<Layer> layers, Map<String, Transition> transitions,
-                         Map<String, Hand> hands, SocketBinding aimSocket) {
+                         Map<String, Hand> hands, SocketBinding aimSocket, List<Marker> markers) {
+    public RigProfile(RigDefinition rig, List<Layer> layers, Map<String, Transition> transitions,
+                      Map<String, Hand> hands, SocketBinding aimSocket) {
+        this(rig, layers, transitions, hands, aimSocket, List.of());
+    }
+
     public RigProfile {
         Objects.requireNonNull(rig);
         layers = List.copyOf(layers);
         transitions = Map.copyOf(transitions);
         hands = Map.copyOf(hands);
+        markers = markers.stream().sorted(java.util.Comparator.comparingDouble(Marker::time)).toList();
+        var unique = new HashSet<Marker>();
+        for (var marker : markers) {
+            if (!unique.add(marker)) throw new IllegalArgumentException(rig.id() + " duplicate marker " + marker);
+            if (marker.socket() != null && !rig.sockets().containsKey(marker.socket()))
+                throw new IllegalArgumentException(rig.id() + " unknown marker socket " + marker.socket());
+        }
         var roles = new HashSet<String>();
         for (var layer : layers) {
             if (!roles.add(layer.role())) throw new IllegalArgumentException(rig.id() + " duplicate layer " + layer.role());
         }
         if (roles.isEmpty()) throw new IllegalArgumentException(rig.id() + " needs at least one layer");
         if (aimSocket != null && !aimSocket.isValid()) throw new IllegalArgumentException(rig.id() + " invalid aim_socket");
+    }
+
+    /** Clip-local seconds, independent of layer speed. A null socket is an unbound cue. */
+    public record Marker(String clip, double time, String name, String socket) {
+        public Marker {
+            if (clip.isBlank() || name.isBlank() || time < 0 || !Double.isFinite(time * 20))
+                throw new IllegalArgumentException("Invalid marker " + name + " on " + clip);
+            if (time == 0) time = 0; // Normalize negative zero for duplicate detection.
+        }
     }
 
     public record Layer(String role, String clip, List<String> mask, boolean optional) {
@@ -80,6 +101,7 @@ public record RigProfile(RigDefinition rig, List<Layer> layers, Map<String, Tran
             require(layer.optional() || clips.contains(layer.clip()), "missing clip " + layer.clip());
             for (var bone : layer.mask()) require(parents.containsKey(bone), "missing mask bone " + bone);
         }
+        for (var marker : markers) require(clips.contains(marker.clip()), "missing marker clip " + marker.clip());
         for (var name : rig.sockets().values()) require(parents.containsKey(name), "missing socket " + name);
         if (aimSocket != null) require(descends(parents, aimSocket.bone(), rig.root()), "invalid aim_socket bone");
         for (var hand : hands.values()) {

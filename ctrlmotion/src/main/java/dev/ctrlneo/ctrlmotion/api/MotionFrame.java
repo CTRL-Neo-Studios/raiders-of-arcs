@@ -1,10 +1,17 @@
 package dev.ctrlneo.ctrlmotion.api;
 
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 
 /** A single render sample. The host supplies an immutable pose and decides how to apply the outputs. */
-public record MotionFrame<P>(Time time, P pose, Rotation camera, double fovScale, ImpulseTrack.Sample impulse) {
+public record MotionFrame<P>(Time time, P pose, Rotation camera, double fovScale, ImpulseTrack.Sample impulse,
+                             Map<String, SocketTransform> sockets, List<MarkerTimeline.Hit> markers) {
+    public MotionFrame(Time time, P pose, Rotation camera, double fovScale, ImpulseTrack.Sample impulse) {
+        this(time, pose, camera, fovScale, impulse, Map.of(), List.of());
+    }
+
     public record Time(long frame, long tick, float partialTick) {
         public Time {
             if (!Float.isFinite(partialTick) || partialTick < 0 || partialTick > 1)
@@ -24,6 +31,8 @@ public record MotionFrame<P>(Time time, P pose, Rotation camera, double fovScale
         Objects.requireNonNull(pose);
         Objects.requireNonNull(camera);
         Objects.requireNonNull(impulse);
+        sockets = Map.copyOf(sockets);
+        markers = List.copyOf(markers);
         if (!Double.isFinite(fovScale) || fovScale <= 0) throw new IllegalArgumentException("Invalid FOV scale");
     }
 
