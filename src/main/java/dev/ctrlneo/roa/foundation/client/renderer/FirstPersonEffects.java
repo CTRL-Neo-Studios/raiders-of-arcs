@@ -19,41 +19,75 @@ import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.joml.Vector3f;
 
-import java.util.function.BiPredicate;
+import java.util.function.Function;
 
 /** One local playback's transient visuals. Capture after alignment, submit after AzureLib finishes its buffer. */
 public final class FirstPersonEffects {
     private static final double LIFETIME = 1.65; // game ticks
     private static final ResourceLocation GLOW = ResourceLocation.withDefaultNamespace("textures/particle/flash.png");
     private static final ResourceLocation WHITE = ResourceLocation.withDefaultNamespace("textures/misc/white.png");
-    private static BiPredicate<ItemStack, Vec3> smokeOverride;
-
-    /** Client render thread. Return true only when the replacement handled this puff. */
-    public static void setSmokeOverride(BiPredicate<ItemStack, Vec3> override) {
-        smokeOverride = override;
+    /** Optional first-person backend. An active profile owns the entire marker set, including omissions. */
+    public interface Style {
+        boolean update(MotionFrame<?> frame);
+        boolean needsWorld();
+        void anchor(View view);
+        void submit(MultiBufferSource buffers);
+        void clear();
+        int activeCartridges();
+        int cartridgesEmitted();
+        int flashFrames();
+        int smokeRequests();
     }
 
-    private String socket;
+    public record WorldPose(Vec3 position, Vec3 direction) {}
+
+    /** Shared hand-to-world projection for every socket in one aligned hand draw. */
+    public record View(MotionFrame<?> frame, Matrix4fc modelToEye, Matrix4fc worldToClip) {
+        public SocketTransform eye(String name) {
+            var socket = frame.sockets().get(name);
+            if (socket == null) return null;
+            var pose = socket.inSpace(modelToEye);
+            var origin = pose.origin();
+            return origin.z < -.05 && origin.toVector3f().isFinite() ? pose : null;
+        }
+
+        public WorldPose world(String name, Vec3 axis) {
+            var pose = eye(name);
+            if (pose == null || worldToClip == null) return null;
+            // Unproject two points so the axes follow mirroring, alignment and zoom.
+            var eye = pose.origin().toVector3f();
+            var projection = RenderSystem.getProjectionMatrix();
+            var origin = worldOffset(eye, projection, worldToClip);
+            if (!origin.isFinite() || origin.lengthSquared() >= 64) return null;
+            var tip = worldOffset(eye.fma(.05f, pose.direction(axis).toVector3f()), projection, worldToClip);
+            var direction = tip.sub(origin);
+            if (!direction.isFinite() || direction.lengthSquared() < 1e-8f) return null;
+            var camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+            return new WorldPose(camera.add(origin.x, origin.y, origin.z), new Vec3(direction.normalize()));
+        }
+    }
+
+    private static Function<ItemStack, Style> factory = stack -> null;
+    public static void setStyleFactory(Function<ItemStack, Style> provider) { factory = provider; }
+    private Style style;
+    private boolean initialized, custom, anchored;
+    public Style style() { return style; }
+    private String socket, preview, eject;
     private double started;
-    private long sequence;
+    private long sequence, ejectRun;
     private boolean smoke;
-    private String preview;
     private MotionFrame.Time sampled, drawn;
     private Matrix4f worldToClip;
     private Vector3f center;
     private int flashes, puffs;
     private final Shells shells = new Shells();
-    private SocketTransform eject;
-    private long ejectRun;
 
-    /** One local puff on the next hand pass, without advancing an animation or firing a marker. */
-    public void previewSmoke(String socket) {
-        preview = socket;
-    }
+    public void previewSmoke(String socket) { preview = socket; }
 
-    public void update(MotionFrame<?> frame) {
+    public void update(MotionFrame<?> frame, ItemStack stack) {
         if (sampled == frame.time()) return;
         sampled = frame.time();
+        anchored = false;
         center = null;
         worldToClip = null;
         eject = null;
@@ -61,11 +95,22 @@ public final class FirstPersonEffects {
             clear();
             return;
         }
+        if (!initialized) {
+            style = factory.apply(stack);
+            initialized = true;
+        }
+        custom = style != null && style.update(frame);
+        if (custom) {
+            socket = preview = null;
+            smoke = false;
+            shells.clear();
+            return;
+        }
         for (var hit : frame.markers()) {
             var marker = hit.marker();
             if (!hit.layer().equals("fire") || marker.socket() == null) continue;
             if (marker.name().equals("shell_eject")) {
-                eject = frame.sockets().get(marker.socket());
+                eject = marker.socket();
                 ejectRun = hit.run();
             } else if (marker.name().equals("action_start")) {
                 started = sampled.now();
@@ -82,33 +127,41 @@ public final class FirstPersonEffects {
     }
 
     public void clear() {
+        if (style != null) style.clear();
+        style = null;
+        initialized = custom = false;
         shells.clear();
-        preview = null;
-        eject = null;
-        socket = null;
+        preview = eject = socket = null;
         smoke = false;
         worldToClip = null;
         center = null;
     }
 
     public void world(Matrix4fc projection, Matrix4fc view) {
-        if (smoke || preview != null || eject != null) worldToClip = new Matrix4f(projection).mul(view);
+        if (custom ? style.needsWorld() : smoke || preview != null || eject != null)
+            worldToClip = new Matrix4f(projection).mul(view);
     }
 
     public void anchor(MotionFrame<?> frame, Matrix4fc modelToHand) {
-        if (sampled != frame.time() || drawn == sampled || center != null) return;
-        if (eject != null && worldToClip != null) {
-            launchShell(modelToHand);
-            eject = null;
+        if (sampled != frame.time() || drawn == sampled || anchored) return;
+        anchored = true;
+        if (!custom && socket == null && preview == null && eject == null) return;
+        var view = new View(frame, new Matrix4f(RenderSystem.getModelViewMatrix()).mul(modelToHand), worldToClip);
+        if (custom) {
+            style.anchor(view);
+            return;
+        }
+        if (eject != null && shellLimit() > 0) {
+            var pose = view.world(eject, new Vec3(1, .87 + .14 * Math.cos(ejectRun), -.28));
+            if (pose != null) shells.spawn(pose.position(), pose.direction(), sampled.now(), ejectRun, shellLimit());
         }
         var target = socket != null ? socket : preview;
-        if (target == null || !frame.sockets().containsKey(target)) return;
-        var position = frame.sockets().get(target).origin().toVector3f();
-        RenderSystem.getModelViewMatrix().transformPosition(modelToHand.transformPosition(position));
-        if (position.isFinite() && position.z < -.05f) center = position;
+        if (target == null) return;
+        var pose = view.eye(target);
+        if (pose != null) center = pose.origin().toVector3f();
     }
 
-    private static int shellLimit() {
+    private int shellLimit() {
         if (!RoaConfig.CLIENT.firstPersonShells.get()) return 0;
         return switch (Minecraft.getInstance().options.particles().get()) {
             case MINIMAL -> 0;
@@ -117,30 +170,13 @@ public final class FirstPersonEffects {
         };
     }
 
-    private void launchShell(Matrix4fc modelToHand) {
-        int limit = shellLimit();
-        if (limit == 0) return;
-        var modelToEye = new Matrix4f(RenderSystem.getModelViewMatrix()).mul(modelToHand);
-        var socketFrame = eject.inSpace(modelToEye);
-        var eye = socketFrame.origin().toVector3f();
-        if (eye.z >= -.05f) return;
-        // Unproject two points so the authored axes follow hand mirroring, alignment and zoom.
-        var axis = socketFrame.direction(new Vec3(1, .87 + .14 * Math.cos(ejectRun), -.28));
-        var projection = RenderSystem.getProjectionMatrix();
-        var origin = worldOffset(eye, projection, worldToClip);
-        if (!origin.isFinite() || origin.lengthSquared() >= 64) return;
-        var tip = worldOffset(eye.fma(.05f, axis.toVector3f()), projection, worldToClip);
-        var camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
-        shells.spawn(camera.add(origin.x, origin.y, origin.z), new Vec3(tip.sub(origin)), sampled.now(), ejectRun, limit);
-    }
-
     public void renderShells(PoseStack poses, Vec3 camera) {
         if (sampled != null && !shells.active.isEmpty())
-            ShellRenderer.render(shells, sampled.now(), poses, camera, shellLimit());
+            ShellRenderer.render(shells, sampled.now(), poses, camera, shellLimit(), null);
     }
 
-    public int shellCount() { return shells.active.size(); }
-    public int shellsEmitted() { return shells.emittedCount(); }
+    public int shellCount() { return shells.active.size() + (style == null ? 0 : style.activeCartridges()); }
+    public int shellsEmitted() { return shells.emittedCount() + (style == null ? 0 : style.cartridgesEmitted()); }
 
     /** Preserve screen position through Minecraft's different hand and level projections. */
     public static Vector3f worldOffset(Vector3f eye, Matrix4fc handProjection, Matrix4fc worldToClip) {
@@ -148,7 +184,14 @@ public final class FirstPersonEffects {
         return new Matrix4f(worldToClip).invert().transformProject(ndc);
     }
 
-    public void submit(ItemStack stack, MultiBufferSource buffers) {
+    public void submit(MultiBufferSource buffers) {
+        if (custom) {
+            if (anchored && drawn != sampled) {
+                drawn = sampled;
+                style.submit(buffers);
+            }
+            return;
+        }
         boolean previewing = preview != null;
         preview = null;
         if (center == null || drawn == sampled) return;
@@ -158,9 +201,7 @@ public final class FirstPersonEffects {
             var offset = worldOffset(center, RenderSystem.getProjectionMatrix(), worldToClip);
             if (offset.isFinite() && offset.lengthSquared() < 64) {
                 Vec3 pos = mc.gameRenderer.getMainCamera().getPosition().add(offset.x, offset.y, offset.z);
-                if (smokeOverride == null || !smokeOverride.test(stack, pos)) {
-                    mc.level.addParticle(ParticleTypes.SMOKE, pos.x, pos.y, pos.z, 0, .018, 0);
-                }
+                mc.level.addParticle(ParticleTypes.SMOKE, pos.x, pos.y, pos.z, 0, .018, 0);
                 puffs++;
             }
         }
@@ -168,7 +209,8 @@ public final class FirstPersonEffects {
         if (socket == null) return;
         float alpha = RoaConfig.CLIENT.flashStrength.get().floatValue();
         if (alpha <= 0) return;
-        float t = (float) ((sampled.now() - started) / LIFETIME);
+        float age = (float) (sampled.now() - started);
+        float t = (float) (age / LIFETIME);
         alpha *= (1 - t) * (1 - t);
         float radius = .185f * (1 + .35f * t);
         var billboard = new Matrix4f(RenderSystem.getModelViewMatrix()).invert().translate(center)
@@ -199,6 +241,6 @@ public final class FirstPersonEffects {
                 .setLight(LightTexture.FULL_BRIGHT).setNormal(0, 0, 1);
     }
 
-    public int flashFrames() { return flashes; }
-    public int smokeRequests() { return puffs; }
+    public int flashFrames() { return flashes + (style == null ? 0 : style.flashFrames()); }
+    public int smokeRequests() { return puffs + (style == null ? 0 : style.smokeRequests()); }
 }

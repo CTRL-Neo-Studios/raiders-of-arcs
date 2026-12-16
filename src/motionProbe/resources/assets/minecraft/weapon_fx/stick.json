@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "effects": {
+    "trail": {
+      "event": "step", "layer": "sprint", "socket": "tip",
+      "type": "particle", "fx": "roa:rattler/muzzle_burst_smoke"
+    }
+  }
+}

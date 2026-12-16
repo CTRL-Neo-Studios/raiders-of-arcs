@@ -65,7 +65,7 @@ public final class ItemCameraMotion {
             state.markers.suspend();
             return new MotionFrame<>(time, new GunPlayback.Pose(aim, sprint, 0), MotionFrame.Rotation.ZERO, zoom, impulse);
         });
-        state.effects().update(frame);
+        state.effects().update(frame, player.getMainHandItem());
         GunAnimationStateManager.markers.publish(source, frame);
     }
 

@@ -1,7 +1,12 @@
 package dev.ctrlneo.motionprobe;
 
 import com.mojang.logging.LogUtils;
+import dev.ctrlneo.ctrlmotion.api.ImpulseTrack;
+import dev.ctrlneo.ctrlmotion.api.MarkerTimeline;
+import dev.ctrlneo.ctrlmotion.api.MotionFrame;
 import dev.ctrlneo.ctrlmotion.api.PlaybackInstances;
+import dev.ctrlneo.ctrlmotion.api.RigProfile;
+import dev.ctrlneo.ctrlmotion.api.SocketTransform;
 import dev.ctrlneo.roa.RoaConfig;
 import dev.ctrlneo.roa.foundation.RoaDataComponents;
 import dev.ctrlneo.roa.foundation.RoaItems;
@@ -9,6 +14,7 @@ import dev.ctrlneo.roa.foundation.RoaKeybinds;
 import dev.ctrlneo.roa.foundation.animations.animators.GunAzItemAnimator;
 import dev.ctrlneo.roa.foundation.client.AnimationDebug;
 import dev.ctrlneo.roa.foundation.client.GunAnimationStateManager;
+import dev.ctrlneo.roa.foundation.client.renderer.FirstPersonEffects;
 import dev.ctrlneo.roa.foundation.utils.GunUtils;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
@@ -27,12 +33,16 @@ import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import org.joml.Matrix4f;
 import net.neoforged.neoforge.client.event.RenderPlayerEvent;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -59,6 +69,9 @@ final class PeerClient {
     private static double shellStart = Double.NaN;
     private static boolean sawShell, shellExpired;
     private static int rattlerTicks;
+    private static int afterBurst;
+    private static boolean capturedFlash;
+    private static int lastCapture;
     private static boolean sawRattlerShell;
     private static boolean sawFlash, sawPuff, sawDebug;
     private static boolean sawCamera, sawZoom, sawImpulse, sawDetail;
@@ -147,7 +160,13 @@ final class PeerClient {
         if (rattlerTicks > 0) {
             rattlerTicks++;
             if (PHOTON) {
+                if (rattlerTicks == 3) checkEffectProfile();
+                if (Boolean.getBoolean("motionprobe.capture") && rattlerTicks >= 103) mc.level.setDayTime(18000);
                 switch (rattlerTicks) {
+                    case 5, 107 -> {
+                        mc.gui.getChat().clearMessages(false);
+                        mc.getToasts().clear();
+                    }
                     case 10, 38, 74, 94 -> mc.getConnection().sendCommand("rattlerfx preview");
                     case 26 -> {
                         mc.player.setYRot(63);
@@ -157,11 +176,22 @@ final class PeerClient {
                     case 54 -> KeyMapping.click(RoaKeybinds.AIM_DOWN_SIGHTS.getKey());
                     case 90 -> mc.getConnection().sendCommand("rattlerfx off");
                     case 106 -> mc.getConnection().sendCommand("rattlerfx on");
-                    case 110 -> PeerRun.signal("rattlerReady", "yes");
+                    case 120 -> PeerRun.signal("rattlerReady", "yes");
                 }
             } else if (rattlerTicks == 14) PeerRun.signal("rattlerReady", "yes");
             if (sawRattlerShell) {
                 require(shellCues == 2 && actionStarts == 2, "Unexpected Rattler event counts");
+                if (PHOTON) {
+                    afterBurst++;
+                    if (afterBurst >= 47 && afterBurst <= 53)
+                        mc.player.setYRot(63 - 14 * (afterBurst - 46) / 7f);
+                    if (afterBurst == 66) KeyMapping.click(RoaKeybinds.AIM_DOWN_SIGHTS.getKey());
+                    if (afterBurst == 118) mc.getConnection().sendCommand("rattlerfx residual");
+                    if (afterBurst == 120) mc.getConnection().sendCommand("rattlerfx flash");
+                    if (afterBurst == 124) mc.getConnection().sendCommand("weaponfx preview cartridge");
+                    if (afterBurst < 130) return;
+                    require(capturedFlash, "Missing Rattler flash");
+                }
                 mc.player.getInventory().selected = 2;
                 checkingCamera = true;
             }
@@ -292,6 +322,25 @@ final class PeerClient {
         PeerRun.signal("delay", "150");
     }
 
+    // Test-only item profile. No Rattler sockets, fire layer or default event names.
+    private static void checkEffectProfile() {
+        var effects = new FirstPersonEffects();
+        var item = new ItemStack(Items.STICK);
+        var sockets = Map.of("tip", new SocketTransform(new Matrix4f().translate(0, 0, -1)));
+        var impulse = new ImpulseTrack.Sample(0, 0, 0, 0);
+        for (int i = 0; i < 4; i++) {
+            var marker = new RigProfile.Marker("test.loop", 0, i == 1 ? "other" : "step", null);
+            var hit = new MarkerTimeline.Hit(i == 0 ? "reload" : "sprint", 1, marker);
+            var time = new MotionFrame.Time(i, i, 0);
+            var frame = new MotionFrame<>(time, 0, MotionFrame.Rotation.ZERO, 1, impulse,
+                    sockets, i == 3 ? List.of() : List.of(hit));
+            effects.update(frame, item);
+            require(effects.style() != null && effects.style().needsWorld() == (i == 2),
+                    "Item-specific event or socket routing failed at " + i);
+        }
+        effects.clear();
+    }
+
     private static int captured;
 
     static void captureFrame() {
@@ -317,6 +366,22 @@ final class PeerClient {
                     if (sample.time().now() - shellStart > 32 && effects.shellCount() == 0) shellExpired = true;
                 }
                 if (PHOTON && stack.is(RoaItems.RATTLER.get())) {
+                    if (Boolean.getBoolean("motionprobe.capture") && rattlerTicks >= 108
+                            && afterBurst < 117 && lastCapture != rattlerTicks) {
+                        lastCapture = rattlerTicks;
+                        screenshot("rattler-frame-" + rattlerTicks);
+                    }
+                    if (!capturedFlash && effects.flashFrames() > 0) {
+                        capturedFlash = true;
+                        screenshot("photon-flash");
+                    }
+                    switch (afterBurst) {
+                        case 18 -> screenshot("photon-delay");
+                        case 44 -> screenshot("photon-residual");
+                        case 55 -> screenshot("photon-turn");
+                        case 82 -> screenshot("photon-residual-aim");
+                        case 115 -> screenshot("photon-expired");
+                    }
                     if (rattlerTicks == 16) screenshot("photon-hip");
                     if (rattlerTicks == 42) {
                         if (sample.pose().aim() < .9) poseError = "Photon preview missed ADS";
@@ -327,8 +392,8 @@ final class PeerClient {
                         screenshot("photon-sprint");
                     }
                     if (rattlerTicks == 99) screenshot("photon-off");
-                    if (effects.smokeRequests() > 5 || (sawRattlerShell && effects.smokeRequests() != 5))
-                        poseError = "Expected four previews and one marker puff";
+                    if (effects.smokeRequests() > 6 || (sawRattlerShell && effects.smokeRequests() != 6))
+                        poseError = "Expected four previews and two marker puffs";
                 } else if (effects.smokeRequests() > 1) poseError = "Duplicate smoke";
                 if (!sawFlash && effects.flashFrames() > 0) {
                     screenshot("first-person-flash");

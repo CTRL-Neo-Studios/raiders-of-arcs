@@ -60,5 +60,9 @@ public final class ShellCheck {
         pool.spawn(START, UP, 3, 100, Shells.LIMIT);
         pool.clear();
         if (!pool.active.isEmpty()) throw new AssertionError("Stale shells after release");
+        for (int i = 1; i <= 31; i++) pool.spawn(START, UP, 0, 100 + i, Shells.MAX_LIMIT, i * .1f);
+        if (pool.active.size() != 30 || Math.abs(pool.active.getFirst().tumble(0) - .2f) > .0001
+                || pool.active.getFirst().scale(Shells.LIFE - 2) != .5f)
+            throw new AssertionError("Unexpected prototype shell budget, rotation or fade");
     }
 }

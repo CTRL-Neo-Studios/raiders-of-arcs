@@ -104,6 +104,8 @@ An absent optional clip is allowed. A muted loop keeps advancing at zero weight.
 
 ### First-person visual effects
 
+To try [Photon effect profiles](plans/first-person-effects.md#photon-effect-profiles), run `./gradlew.bat -PphotonPrototype runClient`. Edit [Rattler's bindings](src/photon/resources/assets/roa/weapon_fx/rattler.json) to assign effects to animation markers and sockets. Hold the item in first person and run `/weaponfx` to list its effects or `/weaponfx preview eject_smoke` to try one. Open the [flash and cartridge projects](art/vfx/rattler) with `/photon_editor` in creative single-player.
+
 Kettle and Rattler bind the `action_start` marker on their fire layer to the `muzzle` socket. Move the empty `roa_muzzle` group in Blockbench to change the effect origin. Export the geometry after moving a group. Change the marker time or selected socket in **Sockets & markers**, then export the rig profile.
 
 The flash follows the animated pivot. A single smoke particle leaves that position in world space, subject to Minecraft's particle settings. Under `[accessibility]` in `roa-client.toml`, set `flashStrength` from 0 to 1 (default 0.85) or disable `firstPersonSmoke` independently. These effects are local to the owner's first-person view.

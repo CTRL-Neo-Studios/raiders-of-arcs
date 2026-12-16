@@ -1,0 +1,18 @@
+{
+	"format_version": "1.8.0",
+	"animations": {
+		"weapon.idle": {
+			"loop": true,
+			"bones": {
+				"parent": {
+					"position": {
+						"vector": [5.25, 4.75, -0.25]
+					},
+					"rotation": {
+						"vector": [2.5, 0, 7.5]
+					}
+				}
+			}
+		}
+	}
+}

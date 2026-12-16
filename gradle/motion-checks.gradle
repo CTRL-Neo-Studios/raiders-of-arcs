@@ -40,6 +40,8 @@ def motionRun = { String name, String mode, List artifacts, String expected, Str
         systemProperty 'motionprobe.version', expected
         systemProperty 'motionprobe.mode', mode
         if (photonTest) systemProperty 'motionprobe.photon', 'true'
+        if (photonTest && providers.gradleProperty('photonCapture').isPresent())
+            systemProperty 'motionprobe.capture', 'true'
         if (role) {
             taskBefore preparePeers
             systemProperty 'motionprobe.role', role
@@ -76,8 +78,20 @@ def motionRun = { String name, String mode, List artifacts, String expected, Str
             if (!result.isFile() || result.text.trim() != "${mode} ${expected}")
                 throw new GradleException("Missing or invalid motion probe result for ${runName}")
             if (photonTest) {
-                def bursts = log.get().asFile.readLines('UTF-8').count { it.contains('Rattler Photon drew 4 particles') }
+                def lines = log.get().asFile.readLines('UTF-8')
+                def bursts = lines.count { it.contains('Photon drew rattler/muzzle_burst_smoke with 4 particles') }
                 if (bursts != 4) throw new GradleException("Expected three Photon previews and one marker burst, got ${bursts}")
+                // One marker and one isolated preview each. A cartridge preview must not play smoke.
+                assert lines.count { it.contains('Photon drew rattler/muzzle_fire with 4 layers') } == 2
+                assert lines.count { it.contains('Photon drew rattler/cartridge_eject with 1 particles') } == 2
+                assert lines.count { it.contains('Photon drew rattler/cartridge_eject_smoke') } == 1
+                for (def cue : ['Photon cartridge impact at',
+                                'Photon drew rattler/cartridge_eject_smoke with 3 particles',
+                                'Photon retained world particle after socket motion', 'Photon emitted at displaced socket',
+                                'Photon stopped residual force=false', 'Photon stopped residual force=true']) {
+                    if (!lines.any { it.contains(cue) }) throw new GradleException("Missing Photon check: ${cue}")
+                }
+                assert lines.count { it.contains('Photon drew rattler/muzzle_residue_smoke') } == 2
             }
         }
     }
