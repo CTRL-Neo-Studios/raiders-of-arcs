@@ -1,12 +1,15 @@
 {
   "version": 1,
+  "tracer": "roa:rattler/tracer",
   "effects": {
     "flash": {
       "layer": "fire", "event": "action_start", "socket": "muzzle",
+      "visibility": ["first_person", "third_person"],
       "type": "flash", "fx": "roa:rattler/muzzle_fire"
     },
     "burst": {
       "layer": "fire", "event": "action_start", "socket": "muzzle",
+      "visibility": ["first_person", "third_person"],
       "type": "smoke", "fx": "roa:rattler/muzzle_burst_smoke",
       "orientation": "camera", "roll": 45
     },

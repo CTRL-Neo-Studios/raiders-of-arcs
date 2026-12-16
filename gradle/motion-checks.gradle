@@ -26,7 +26,7 @@ def motionRun = { String name, String mode, List artifacts, String expected, Str
     def marker = dir.map { it.file('verified.txt') }
     def log = dir.map { it.file('logs/latest.log') }
     def reject = expected == 'incompatible'
-    def photonTest = role == 'Owner' && providers.gradleProperty('photonPrototype').isPresent()
+    def photonTest = role in ['Owner', 'Observer'] && providers.gradleProperty('photonPrototype').isPresent()
     def stage = tasks.register("stage${name.capitalize()}", Sync) {
         from artifacts
         into dir.map { it.dir('mods') }
@@ -79,6 +79,22 @@ def motionRun = { String name, String mode, List artifacts, String expected, Str
                 throw new GradleException("Missing or invalid motion probe result for ${runName}")
             if (photonTest) {
                 def lines = log.get().asFile.readLines('UTF-8')
+                // Two shared F5 bursts. The observer also sees the opening shot, the owner the distant shot.
+                // Two disjoint segments across a teleport plus an owner-only command preview.
+                def trails = role == 'Owner' ? 3 : 2
+                assert lines.count { it.contains('Photon drew trail roa:rattler/tracer') } == trails
+                assert lines.count { it.contains('Photon released trail roa:rattler/tracer') } == trails
+                def expectedWorld = 3
+                for (def cue : ['Photon drew world/rattler/muzzle_fire with 4 layers',
+                                'Photon drew world/rattler/muzzle_burst_smoke with 4 particles']) {
+                    def count = lines.count { it.contains(cue) }
+                    if (count != expectedWorld) throw new GradleException("${role} expected ${expectedWorld} of ${cue}, got ${count}")
+                }
+                assert !lines.any { it.contains('Photon drew world/rattler/cartridge') || it.contains('Photon drew world/rattler/muzzle_residue') }
+                if (role == 'Observer') {
+                    assert !lines.any { it.contains('Photon drew rattler/') }
+                    return
+                }
                 def bursts = lines.count { it.contains('Photon drew rattler/muzzle_burst_smoke with 4 particles') }
                 if (bursts != 4) throw new GradleException("Expected three Photon previews and one marker burst, got ${bursts}")
                 // One marker and one isolated preview each. A cartridge preview must not play smoke.

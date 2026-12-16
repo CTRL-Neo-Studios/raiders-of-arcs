@@ -4,27 +4,35 @@ import com.lowdragmc.photon.client.fx.FX;
 import com.lowdragmc.photon.client.fx.FXHelper;
 import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleConfig;
 import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleEmitter;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.logging.LogUtils;
+import dev.ctrlneo.ctrlmotion.api.MarkerTimeline;
+import dev.ctrlneo.ctrlmotion.api.SocketTransform;
 import dev.ctrlneo.ctrlmotion.api.MotionFrame;
 import dev.ctrlneo.roa.RoaConfig;
 import dev.ctrlneo.roa.foundation.client.renderer.FirstPersonEffects;
 import dev.ctrlneo.roa.photon.EffectProfiles.Binding;
 import dev.ctrlneo.roa.photon.EffectProfiles.Type;
+import dev.ctrlneo.roa.photon.EffectProfiles.Visibility;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.ParticleStatus;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /** Mutable state is scoped to one equipped playback. Only the binding descriptions are shared. */
 final class PhotonEffects implements FirstPersonEffects.Style {
     static boolean enabled = true;
     final ResourceLocation item;
+    private final boolean world;
     final List<Track> tracks;
     private final ArrayDeque<SocketBurst> cartridges = new ArrayDeque<>();
     private final List<Track> pending = new ArrayList<>();
@@ -33,9 +41,10 @@ final class PhotonEffects implements FirstPersonEffects.Style {
     private int flashes, puffs, emitted;
     private long previewRun;
 
-    PhotonEffects(ResourceLocation item, List<Binding> bindings) {
+    PhotonEffects(ResourceLocation item, List<Binding> bindings, Visibility view) {
         this.item = item;
-        tracks = bindings.stream().map(Track::new).toList();
+        world = view == Visibility.THIRD_PERSON;
+        tracks = bindings.stream().filter(b -> b.visibility().contains(view)).map(Track::new).toList();
     }
 
     @Override public int activeCartridges() { return cartridges.size(); }
@@ -63,18 +72,22 @@ final class PhotonEffects implements FirstPersonEffects.Style {
     }
 
     @Override public boolean update(MotionFrame<?> frame) {
-        if (!enabled || frame.time().now() < now || generation != FXHelper.generation()) {
+        return update(frame.time().now(), frame.sockets(), frame.markers());
+    }
+
+    boolean update(double time, Map<String, SocketTransform> sockets, List<MarkerTimeline.Hit> markers) {
+        if (!enabled || time < now || generation != FXHelper.generation()) {
             clear();
             generation = FXHelper.generation();
         }
         if (!enabled) return false;
-        now = frame.time().now();
+        now = time;
         pending.clear();
         cartridges.removeIf(SocketBurst::finished);
         trim(limit());
         for (var track : tracks) {
             if (track.failed == generation) continue;
-            if (!frame.sockets().containsKey(track.binding.socket())) {
+            if (!sockets.containsKey(track.binding.socket())) {
                 track.fail(new IllegalArgumentException("Unknown socket " + track.binding.socket()));
                 continue;
             }
@@ -82,14 +95,20 @@ final class PhotonEffects implements FirstPersonEffects.Style {
                 track.reset(true);
                 continue;
             }
-            track.eye = track.forward = null;
+            track.base = null;
             if (track.preview) track.trigger(--previewRun, true);
-            for (var hit : frame.markers()) {
+            for (var hit : markers) {
                 if (track.binding.matches(hit)) track.trigger(hit.run(), false);
             }
             track.advance();
         }
         return true;
+    }
+
+    boolean running() {
+        if (!cartridges.isEmpty()) return true;
+        for (var track : tracks) if (track.flash != null || track.following) return true;
+        return false;
     }
 
     @Override public boolean needsWorld() { return !pending.isEmpty(); }
@@ -99,27 +118,42 @@ final class PhotonEffects implements FirstPersonEffects.Style {
             if (track.flash == null) continue;
             var pose = view.eye(track.binding.socket());
             if (pose == null) continue;
-            track.eye = pose.origin().toVector3f();
-            track.forward = pose.direction(track.binding.direction()).toVector3f();
+            var axis = pose.direction(track.binding.direction()).toVector3f();
+            if (axis.isFinite() && axis.lengthSquared() > 1e-8f) {
+                track.base = new Matrix4f(RenderSystem.getModelViewMatrix()).invert().translate(pose.origin().toVector3f())
+                        .rotate(new Quaternionf().rotationTo(new Vector3f(1, 0, 0), axis));
+            }
         }
         for (var track : pending) {
             if (track.failed == generation || !track.allowed()) continue;
             var pose = view.world(track.binding.socket(), track.binding.direction());
-            if (pose == null) continue;
-            try {
-                track.emit(pose);
-            } catch (RuntimeException bad) {
-                track.fail(bad);
-            }
+            if (pose != null) track.tryEmit(pose);
+        }
+    }
+
+    // LevelRenderer gives us camera-relative model matrices. Keep the camera translation in
+    // doubles for world particles and retain the held item's full transform for flash geometry.
+    void anchorWorld(Map<String, SocketTransform> sockets, Vec3 camera) {
+        for (var track : tracks) {
+            if (track.flash == null) continue;
+            var pose = sockets.get(track.binding.socket());
+            track.base = pose.matrix().rotate(new Quaternionf().rotationTo(
+                    new Vector3f(1, 0, 0), track.binding.direction().toVector3f()));
+        }
+        for (var track : pending) {
+            var pose = sockets.get(track.binding.socket());
+            if (pose == null || track.failed == generation || !track.allowed()) continue;
+            track.tryEmit(new FirstPersonEffects.WorldPose(camera.add(pose.origin()), pose.direction(track.binding.direction())));
         }
     }
 
     @Override public void submit(MultiBufferSource buffers) {
         float strength = RoaConfig.CLIENT.flashStrength.get().floatValue();
         for (var track : tracks) {
-            if (track.flash == null || track.eye == null || !track.forward.isFinite() || track.forward.lengthSquared() < 1e-8f) continue;
+            if (track.flash == null || track.base == null) continue;
             try {
-                if (track.flash.render(buffers, track.eye, track.forward, (float) (now - track.start), strength, track.run)) flashes++;
+                track.base.rotateX((float) (track.run % 17) * 2.4f);
+                if (track.flash.render(buffers, track.base, (float) (now - track.start), strength, world)) flashes++;
             } catch (RuntimeException bad) {
                 track.fail(bad);
             }
@@ -134,8 +168,8 @@ final class PhotonEffects implements FirstPersonEffects.Style {
         private long run;
         private double start, end;
         private SocketBurst plume;
-        private HandFlash flash;
-        private Vector3f eye, forward;
+        private FlashLayers flash;
+        private Matrix4f base;
 
         Track(Binding binding) { this.binding = binding; }
 
@@ -174,7 +208,7 @@ final class PhotonEffects implements FirstPersonEffects.Style {
             run = sequence;
             start = now;
             if (binding.type() == Type.FLASH) {
-                flash = new HandFlash(binding.fx());
+                flash = new FlashLayers(binding.fx());
                 try {
                     end = start + flash.start(definition(), Minecraft.getInstance().level);
                 } catch (RuntimeException bad) {
@@ -216,7 +250,15 @@ final class PhotonEffects implements FirstPersonEffects.Style {
             };
         }
 
-        void emit(FirstPersonEffects.WorldPose pose) {
+        void tryEmit(FirstPersonEffects.WorldPose pose) {
+            try {
+                emit(pose);
+            } catch (RuntimeException bad) {
+                fail(bad);
+            }
+        }
+
+        private void emit(FirstPersonEffects.WorldPose pose) {
             if (plume != null) {
                 plume.moveTo(pose.position(), rotation(pose));
                 followed = true;
@@ -229,7 +271,7 @@ final class PhotonEffects implements FirstPersonEffects.Style {
                     || template.config.getSimulationSpace() != ParticleConfig.Space.World) {
                 throw new IllegalStateException("Expected one non-looping world-space particle emitter");
             }
-            var burst = new SocketBurst(template, pose.position(), binding.fx().getPath(), rotation(pose), following);
+            var burst = new SocketBurst(template, pose.position(), (world ? "world/" : "") + binding.fx().getPath(), rotation(pose), following);
             burst.play(Minecraft.getInstance().level);
             if (following) {
                 plume = burst;

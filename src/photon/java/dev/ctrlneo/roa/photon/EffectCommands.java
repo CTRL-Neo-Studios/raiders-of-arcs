@@ -9,6 +9,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.network.chat.Component;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.neoforged.api.distmarker.Dist;
@@ -24,6 +26,7 @@ public final class EffectCommands {
     public static void register(RegisterClientCommandsEvent event) {
         var root = Commands.literal("weaponfx")
                 .executes(ctx -> status())
+                .then(Commands.literal("trail").executes(ctx -> previewTrail()))
                 .then(Commands.literal("on").executes(ctx -> toggle(true)))
                 .then(Commands.literal("off").executes(ctx -> toggle(false)))
                 .then(Commands.literal("preview").then(Commands.argument("binding", StringArgumentType.word())
@@ -58,13 +61,28 @@ public final class EffectCommands {
 
     private static int toggle(boolean enabled) {
         PhotonEffects.enabled = enabled;
+        if (!enabled) ProjectileTrails.clear();
         return status();
     }
 
+    private static ResourceLocation heldTrail() {
+        var player = Minecraft.getInstance().player;
+        return player == null ? null : EffectProfiles.tracer(BuiltInRegistries.ITEM.getKey(player.getMainHandItem().getItem()));
+    }
+
+    private static int previewTrail() {
+        var id = heldTrail();
+        if (id == null) return message("Hold an item with a tracer profile.");
+        if (!ProjectileTrails.preview(id)) return message("Trail unavailable. Check /weaponfx on, particle quality and the log.");
+        return 1;
+    }
+
     private static int status() {
+        var trail = heldTrail();
+        if (trail != null) message("Projectile → " + trail + " • /weaponfx trail");
         var effects = current();
         if (effects == null || !(effects.style() instanceof PhotonEffects style))
-            return message("No profile active. Hold a configured item in first person with the HUD visible.");
+            return trail != null ? 1 : message("No profile active. Hold a configured item in first person with the HUD visible.");
         message(style.item + " • " + (PhotonEffects.enabled ? "Photon" : "default"));
         for (var track : style.tracks) {
             var b = track.binding;

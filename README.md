@@ -104,11 +104,15 @@ An absent optional clip is allowed. A muted loop keeps advancing at zero weight.
 
 ### First-person visual effects
 
-To try [Photon effect profiles](plans/first-person-effects.md#photon-effect-profiles), run `./gradlew.bat -PphotonPrototype runClient`. Edit [Rattler's bindings](src/photon/resources/assets/roa/weapon_fx/rattler.json) to assign effects to animation markers and sockets. Hold the item in first person and run `/weaponfx` to list its effects or `/weaponfx preview eject_smoke` to try one. Open the [flash and cartridge projects](art/vfx/rattler) with `/photon_editor` in creative single-player.
+To try [Photon effect profiles](plans/first-person-effects.md#photon-effect-profiles), run `./gradlew.bat -PphotonPrototype runClient`. Edit [Rattler's bindings](src/photon/resources/assets/roa/weapon_fx/rattler.json) to assign effects to animation markers and sockets. Hold the item in first person and run `/weaponfx` to list its effects or `/weaponfx preview eject_smoke` to try one. Open the [flash, cartridge and trail projects](art/vfx/rattler) with `/photon_editor` in creative single-player.
+
+Use `/weaponfx trail` while holding Rattler for a local preview of its [editable trail](art/vfx/rattler/tracer.fxproj). The [projectile trail guide](plans/first-person-effects.md#projectile-trails) covers the Photon curves, export and per-item binding.
+
+Rattler's Photon flash and smoke burst also appear in both F5 views and for nearby players using the prototype. Set `"visibility": ["first_person", "third_person"]` on a fire binding to opt in. Omitting the field keeps it first-person-only. [World playback and limits](plans/first-person-effects.md#third-person-and-multiplayer-effects) explains how the two views share an event.
 
 Kettle and Rattler bind the `action_start` marker on their fire layer to the `muzzle` socket. Move the empty `roa_muzzle` group in Blockbench to change the effect origin. Export the geometry after moving a group. Change the marker time or selected socket in **Sockets & markers**, then export the rig profile.
 
-The flash follows the animated pivot. A single smoke particle leaves that position in world space, subject to Minecraft's particle settings. Under `[accessibility]` in `roa-client.toml`, set `flashStrength` from 0 to 1 (default 0.85) or disable `firstPersonSmoke` independently. These effects are local to the owner's first-person view.
+The flash follows the animated pivot. A single smoke particle leaves that position in world space, subject to Minecraft's particle settings. Under `[accessibility]` in `roa-client.toml`, set `flashStrength` from 0 to 1 (default 0.85) or disable `firstPersonSmoke` independently. The built-in effects stay local to the owner's first-person view. Photon uses the same accessibility settings in both views.
 
 The separate `shell_eject` marker emits one spinning brass shell per animation run. It uses the `eject` socket at 0.05 seconds on Kettle and 0.03333 seconds on Rattler. In **RoA Preview → Sockets & markers**, select the fire clip and jump to that cue. Move or rotate the empty `roa_eject` group to change the origin or direction, then export the geometry. To retime it, replace the marker and export the profile. Use `/ctrlmotion sockets` in Minecraft to check the binding.
 

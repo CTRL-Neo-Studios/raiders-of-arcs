@@ -6,7 +6,7 @@ The `fire` layer's `action_start` cue selects an animated socket from the same f
 
 The world pass records the current projection and view before Minecraft changes the projection for the hand. The renderer projects the anchor through the hand projection, then unprojects through the combined world matrices and adds the camera position. The vanilla particle engine takes ownership at that point. New item selections, resource reloads and hidden views discard pending visuals.
 
-The [peer test](../src/motionProbe/java/dev/ctrlneo/motionprobe/PeerClient.java) duplicates the action notification, checks the local effect and saves `first-person-flash.png` under `build/motion-checks/peers/`. The headless projection check covers three aspect ratios and two zoom weights. The current observer only sees the normal third-person pose. Observer effects need a separate world-space attachment and event path.
+The [peer test](../src/motionProbe/java/dev/ctrlneo/motionprobe/PeerClient.java) duplicates the action notification, checks the local effect and saves `first-person-flash.png` under `build/motion-checks/peers/`. The headless projection check covers three aspect ratios and two zoom weights. The built-in path keeps the observer's static pose. The [Photon world pass](#third-person-and-multiplayer-effects) adds effects to that pose.
 
 ## Ejected shells
 
@@ -22,7 +22,7 @@ Run `./gradlew.bat -PphotonPrototype runClient` with Java 21. This adds Photon 2
 
 ### Assign effects to an item
 
-Add `src/photon/resources/assets/<namespace>/weapon_fx/<item-path>.json` using the registered item ID. For example, `roa:rattler` uses [weapon_fx/rattler.json](../src/photon/resources/assets/roa/weapon_fx/rattler.json). Each entry connects a CtrlMotion marker to a logical socket from the [rig](../src/main/resources/assets/roa/ctrlmotion/rigs/rattler.json) and a Photon definition. The same definition can be shared by many items.
+Add `src/photon/resources/assets/<namespace>/weapon_fx/<item-path>.json` using the registered item ID. For example, `roa:rattler` uses [weapon_fx/rattler.json](../src/photon/resources/assets/roa/weapon_fx/rattler.json). Each entry under `effects` connects a CtrlMotion marker to a logical socket from the [rig](../src/main/resources/assets/roa/ctrlmotion/rigs/rattler.json) and a Photon definition. The same definition can be shared by many items.
 
 For example, this profile plays one puff on the support hand on each visible sprint stride. It deliberately omits all other effects.
 
@@ -49,6 +49,48 @@ For example, this profile plays one puff on the support hand on each visible spr
 - For smoke and particles, `follow_ticks` keeps the emitter attached while emitted particles remain in world space. Omit it for a one-shot. An optional `release_delay_ticks` waits for attack release, then delays the start. Pressing attack again interrupts the plume. Durations use 20 ticks per second.
 - The profile replaces default marker effects for that item. Omit a binding to skip it, or use an empty `effects` object to suppress all effects. An item without a profile keeps RoA's built-in visuals. F3+T reloads the profiles. Invalid JSON retains the last valid profile if one exists. An invalid socket or effect disables only its binding until reload.
 
+### Third-person and multiplayer effects
+
+Each binding defaults to `"visibility": ["first_person"]`. Use `["third_person"]` for the held world model alone or both names for both perspectives. Rattler uses both for the flash and burst smoke. Its cartridge, ejection smoke and delayed plume retain the default.
+
+```json
+{
+  "layer": "fire",
+  "event": "action_start",
+  "socket": "muzzle",
+  "type": "flash",
+  "fx": "roa:rattler/muzzle_fire",
+  "visibility": ["first_person", "third_person"]
+}
+```
+
+World playback supports markers on the rig's `fire` clip. Use the `fire` layer or omit the layer. Input-release conditions stay local to the first-person path. The preview command exercises first-person bindings. To check the world placement, use either F5 perspective or a second client with Photon enabled.
+
+[WorldEffects](../src/photon/java/dev/ctrlneo/roa/photon/WorldEffects.java) reads the owner's accepted event and the observer's synchronized `lastFireTime` component. No extra packets are required. The first observed value establishes a baseline on equip, reconnect and return to range. Repeated values do not start a second effect. If several updates arrive between rendered frames, only the latest timestamp is visible.
+
+The world pass captures the main hand's camera-relative model matrix during the player draw. It samples the held rig's static sockets, then renders and emits once after entity rendering. The flash uses depth-tested local sheets without owner screen exposure. Smoke receives a world position and uses environmental light. Hidden, untracked and distant players outside 48 blocks produce no new effects. Missing transforms are discarded each frame. Changing view cannot replay an old burst.
+
+### Projectile trails
+
+Hold Rattler and run `/weaponfx trail` facing open space. A preview crosses the view five blocks ahead for one second. It runs locally without spawning a projectile. Use `/weaponfx` to see the current trail ID.
+
+1. Open [tracer.fxproj](../art/vfx/rattler/tracer.fxproj) in `/photon_editor` and select **Tracer ribbon**.
+2. Adjust **Color Over Trail** including alpha, **Width Over Trail**, or the material texture. The gradient runs from the oldest point to the head. Rattler starts with a transparent orange tail and a pale gold tip. **Time** retains four ticks of history. **Max Length** limits it to six blocks. **Length Fade** softens the cut at that limit.
+3. Save the project, then use **File → Export → Export FX (Definition Only)** to replace [tracer.fx](../src/photon/resources/assets/roa/fx/rattler/tracer.fx). Run `./gradlew.bat -PphotonPrototype processPhotonResources`, press F3+T and run `/weaponfx trail` again.
+
+To assign a trail, put `tracer` alongside `effects` in the item profile. A trail-only profile keeps the built-in marker effects.
+
+```json
+{
+  "version": 1,
+  "tracer": "roa:rattler/tracer"
+}
+```
+
+The item ID travels with each tracked tracer and survives slot changes. The client follows the entity in world space, independent of sockets and camera mode. No extra per-frame or per-tick effect packets are sent. [ProjectileRibbon](../src/photon/java/dev/ctrlneo/roa/photon/ProjectileRibbon.java) uses Photon’s CPU trail renderer with a local origin for precision. Keep one Trail Emitter in Window mode with positive time, zero start delay, a material and no timeline. The entity controls the lifetime and position. The adapter samples once per tick, interpolates the head per frame and limits history to 16 ticks.
+
+[ProjectileTrails](../src/photon/java/dev/ctrlneo/roa/photon/ProjectileTrails.java) allows up to 64 ribbons on All or 24 on Decreased, including the preview. Minimal, `/weaponfx off`, missing or unsupported definitions, no binding and excess trails use the original particle path. A position jump over 16 blocks starts fresh. Entity removal, world unload and resource reload clear the relevant history.
+
 ### Preview commands
 
 Hold a configured item in first person with the HUD visible. Run `/weaponfx` to list bindings and errors. Use `/weaponfx preview <name>` with tab completion to play an individual effect locally. Following previews skip the release delay. On Rattler the names are `flash`, `burst`, `cartridge`, `eject_smoke` and `residual`. Use `/weaponfx off` and `/weaponfx on` to compare with the default presentation. The original `/rattlerfx` commands remain available.
@@ -74,7 +116,7 @@ The [sprites](../src/photon/resources/assets/roa/textures/fx/rattler) include a 
 
 Use one non-looping world-space emitter per smoke, particle or cartridge file. World particles sample the Minecraft light map at their interpolated positions. Keep Fixed Light and Light Emission disabled in the editor to match gameplay. The adapter disables both overrides for world effects. Keep collision off for smoke. Cartridges support solid blocks only. The adapter recycles the oldest at 30 live cartridges on full quality or 10 on decreased. Level geometry can occlude these particles and the hand draws over them.
 
-Flash layers are non-looping local particle emitters in Vertical render mode with one texture material each. Photon simulates the particles and generates vertices. RoA submits them as emissive hand geometry and drives the warm pre-HUD exposure from their alpha and `flashStrength`. Custom Photon shaders and post-processing do not transfer to the hand pass. The prototype does not support FX timelines, trails or nested emitters. Kettle and default builds keep the original presentation.
+Flash layers are non-looping local particle emitters in Vertical render mode with one texture material each. Photon simulates the particles and generates vertices. RoA draws them in the selected pass. Only the first-person flash drives the warm pre-HUD exposure from its alpha and `flashStrength`. Custom Photon shaders and post-processing do not transfer to the hand pass. The socket adapter does not support FX timelines, trails or nested emitters. Projectile trails use the separate world binding above. Kettle and default builds keep the original presentation.
 
 Run `./gradlew.bat -PphotonPrototype checkMotionPeers --configuration-cache --parallel --max-workers=5` for the isolated two-client check. It checks the supplied layer and particle counts, a cartridge impact, both isolated previews, socket motion, expiry and cleanup. If you change the layer or particle counts, update the expected counts in [motion-checks.gradle](../gradle/motion-checks.gradle). Review `photon-*.png` and `rattler-shell.png` under `build/motion-checks/peers/`.
 
@@ -82,19 +124,28 @@ Add `-PphotonCapture` to the peer check to capture the Rattler sequence at night
 
 ## Remaining effects
 
-Trails and decals depend on world events. Keep gameplay authority and observer networking separate from local animation cues.
+Rattler has first-person effects, world effects and projectile trails in the Photon prototype. Impact effects and decals are next, followed by the production decision. After the production decision, continue with [animator authoring](animator-authoring.md). [CtrlMotion distribution](animation-library.md) is a separate release track.
 
-| Effect | Suggested implementation | Lifetime and cost |
-| --- | --- | --- |
-| Observer flash and smoke | Resolve the animated marker on the observer's world model when an accepted action arrives. | Deduplicate by action identity and respect particle settings. |
-| Trails | Keep recent positions of visible tracer entities and render a fading ribbon with an interpolated endpoint. | Limit samples per trail and clear history on teleport or removal. |
-| Decals | Draw a small surface-aligned quad at a confirmed block hit. Offset it slightly to avoid flickering. | Fade and evict by age, block change, chunk unload or per-chunk limit. |
+### 1. Third-person and multiplayer effects — implemented in the prototype
 
-## Future world event flow
+See [world playback](#third-person-and-multiplayer-effects) for the profile format and runtime limitations. The [peer harness](../src/motionProbe/java/dev/ctrlneo/motionprobe/PeerClient.java) observes one first-person action, two shared F5 actions and one action outside the observer's range. It duplicates owner notifications, checks camera separation and switches slots before finishing. The expected result is three world flashes and three bursts per client, with no world cartridge or delayed plume. Look for `Observer-world-2.png` and `Owner-world-4.png` in the peer capture directory.
 
-1. Use one accepted action to start the local and observer effects. Deduplicate by action identity. Keep rendering side effects out of repeated model passes.
-2. Keep separate first-person and world-space marker transforms. Minecraft's hand and world projections can have different fields of view. Test the handoff while changing zoom and turning quickly.
-3. Reuse existing projectile positions for trails. `BulletEntity` already contains flame and impact smoke helpers. Check which clients receive the impact before adding decals. If needed, send one compact block-hit event to nearby clients with the face and position.
-4. Simulate the rest on each client. Avoid packets for individual particles, shell bounces or decal fades. Clear all transient effects on world change.
+### 2. Projectile trails — implemented in the prototype
+
+See [projectile trails](#projectile-trails) for authoring and limits. The peer harness checks a local preview and a tracked tracer in both views. A teleport splits the test path. Both clients must draw and release each segment. The probe samples intermediate frames to check that the head follows the segment without accumulating render-frame history. See `Owner-trail.png` and `Observer-trail.png` in the peer capture directory.
+
+### 3. Impact effects and decals
+
+Map confirmed block impacts to material-specific particle effects with a default fallback. First check which clients receive position and face information. If needed, send one compact impact notification to nearby clients. Render a small quad aligned to the face with a slight offset to avoid flicker. Keep particles and decals independently configurable.
+
+**Acceptance check.** Compare two materials and an unmapped block. Check floors, walls and ceilings, duplicate delivery and particle quality settings. Fade and evict decals on expiry, block replacement, chunk unload or budget pressure. Measure per-chunk and total client limits during repeated impacts.
+
+### 4. Photon production integration
+
+Decide whether Photon should be required, optional or remain a development prototype. Compare installation cost, supported editor features, frame time and compatibility with a dedicated server. Keep Photon dependencies outside CtrlMotion. Record the decision before changing packaging.
+
+If adopted, give Kettle its own profile and editable assets, document the export workflow and remove redundant prototype code after checking visual parity. Retain the built-in path wherever the chosen dependency policy needs it.
+
+**Acceptance check.** Test packaged clients and a dedicated server, including every supported dependency combination. Verify both weapons, F3+T, missing resources and the documented fallback. Repeat the owner and observer checks under load.
 
 See [NeoForge's particle documentation](https://docs.neoforged.net/docs/1.21.1/resources/client/particles/) for client providers and sprites.

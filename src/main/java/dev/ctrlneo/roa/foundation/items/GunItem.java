@@ -14,6 +14,7 @@ import dev.ctrlneo.roa.foundation.utils.GunHelper;
 import dev.ctrlneo.roa.foundation.utils.GunUtils;
 import mod.azure.azurelib.common.animation.cache.AzItemIdentity;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -201,6 +202,7 @@ public class GunItem extends Item {
                 stats.range(),
                 stats.armorPenetration(),
                 true);
+        bullet.setTracerItem(BuiltInRegistries.ITEM.getKey(stack.getItem()));
 
         Vec3 eyePos = player.getEyePosition(1.0f);
         Vec3 lookVec = player.getLookAngle();

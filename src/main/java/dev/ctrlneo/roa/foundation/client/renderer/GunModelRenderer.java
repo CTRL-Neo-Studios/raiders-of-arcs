@@ -49,6 +49,11 @@ final class GunModelRenderer extends MotionItemRenderer {
         var rig = active.rig();
         var view = ((AzItemRendererPipelineContext) context).getTransformType();
         if (view == null || !view.firstPerson()) {
+            var capture = GunItemRenderer.heldItemCapture;
+            if (!rerender && capture != null && rig.root().equals(bone.getName())
+                    && (view == ItemDisplayContext.THIRD_PERSON_RIGHT_HAND || view == ItemDisplayContext.THIRD_PERSON_LEFT_HAND)) {
+                capture.capture(context.animatable(), view, active, context.bakedModel(), context.poseStack().last().pose());
+            }
             if (!AzItemArmRenderUtil.isArmBone(bone)
                     && !isArm(active.hands().get("left"), bone) && !isArm(active.hands().get("right"), bone))
                 super.renderRecursively(context, bone, rerender);

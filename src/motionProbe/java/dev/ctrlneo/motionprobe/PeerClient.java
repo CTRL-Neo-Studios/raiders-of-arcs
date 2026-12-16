@@ -10,6 +10,7 @@ import dev.ctrlneo.ctrlmotion.api.SocketTransform;
 import dev.ctrlneo.roa.RoaConfig;
 import dev.ctrlneo.roa.foundation.RoaDataComponents;
 import dev.ctrlneo.roa.foundation.RoaItems;
+import dev.ctrlneo.roa.foundation.entity.BulletEntity;
 import dev.ctrlneo.roa.foundation.RoaKeybinds;
 import dev.ctrlneo.roa.foundation.animations.animators.GunAzItemAnimator;
 import dev.ctrlneo.roa.foundation.client.AnimationDebug;
@@ -21,6 +22,7 @@ import io.netty.channel.ChannelInboundHandlerAdapter;
 import mod.azure.azurelib.common.animation.cache.AzIdentifiableItemStackAnimatorCache;
 import mod.azure.azurelib.common.animation.cache.AzItemIdentity;
 import mod.azure.azurelib.common.animation.impl.AzItemAnimatorView;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
@@ -70,7 +72,9 @@ final class PeerClient {
     private static boolean sawShell, shellExpired;
     private static int rattlerTicks;
     private static int afterBurst;
-    private static boolean capturedFlash;
+    private static boolean capturedFlash, watching;
+    private static int worldTick;
+    private static long observed;
     private static int lastCapture;
     private static boolean sawRattlerShell;
     private static boolean sawFlash, sawPuff, sawDebug;
@@ -109,6 +113,9 @@ final class PeerClient {
                     || Math.abs(rotation.roll() - roll) > .0001) poseError = "Camera pass used a different sample";
             sawCamera |= Math.abs(roll) + Math.abs(yaw) + Math.abs(pitch) > .001;
         }
+        if ((watching || (worldTick > 0 && !Minecraft.getInstance().options.getCameraType().isFirstPerson()))
+                && (pitch != 0 || yaw != 0 || roll != 0))
+            poseError = "World visual affected camera";
         if (!checkingCamera || cameraChecked) return;
         require(pitch == 0 && yaw == 0 && roll == 0, "Camera offset remained after deselection");
         cameraChecked = true;
@@ -157,6 +164,36 @@ final class PeerClient {
             return;
         }
         if (mc.screen != null) return;
+        if (watching) {
+            if (!PeerRun.read("Owner").isEmpty()) {
+                require(observed == 5 && actionStarts == 0 && shellCues == 0, "Observer playback leaked or missed a shot " + observed);
+                finish(mc);
+            }
+            return;
+        }
+        if (worldTick > 0) {
+            switch (++worldTick) {
+                case 10 -> PeerRun.signal("worldReady0", "yes");
+                case 27 -> {
+                    mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+                    mc.player.setXRot(0);
+                    mc.player.setYRot(-60);
+                }
+                case 37 -> PeerRun.signal("worldReady1", "yes");
+                case 54 -> PeerRun.signal("leaveRange", "yes");
+                case 70 -> PeerRun.signal("worldReady2", "yes");
+                case 86 -> PeerRun.signal("returnToRange", "yes");
+                case 102 -> mc.options.setCameraType(CameraType.FIRST_PERSON);
+                case 110 -> mc.player.getInventory().selected = 1;
+                case 117 -> mc.player.getInventory().selected = 3;
+                case 129 -> {
+                    require(actionStarts == 2 && shellCues == 2, "F5 replayed hand markers");
+                    mc.player.getInventory().selected = 2;
+                    checkingCamera = true;
+                }
+            }
+            return;
+        }
         if (rattlerTicks > 0) {
             rattlerTicks++;
             if (PHOTON) {
@@ -167,6 +204,7 @@ final class PeerClient {
                         mc.gui.getChat().clearMessages(false);
                         mc.getToasts().clear();
                     }
+                    case 12 -> mc.getConnection().sendCommand("weaponfx trail");
                     case 10, 38, 74, 94 -> mc.getConnection().sendCommand("rattlerfx preview");
                     case 26 -> {
                         mc.player.setYRot(63);
@@ -191,6 +229,12 @@ final class PeerClient {
                     if (afterBurst == 124) mc.getConnection().sendCommand("weaponfx preview cartridge");
                     if (afterBurst < 130) return;
                     require(capturedFlash, "Missing Rattler flash");
+                    mc.options.framerateLimit().set(120);
+                    worldTick = 1;
+                    mc.player.setXRot(-14);
+                    mc.player.setYRot(50);
+                    mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+                    return;
                 }
                 mc.player.getInventory().selected = 2;
                 checkingCamera = true;
@@ -231,6 +275,10 @@ final class PeerClient {
                 if (OWNER) {
                     mc.player.getInventory().selected = 3;
                     rattlerTicks = 1;
+                } else if (PHOTON) {
+                    mc.options.framerateLimit().set(20);
+                    watching = true;
+                    mc.gui.getChat().clearMessages(false);
                 } else finish(mc);
                 return;
             }
@@ -341,9 +389,33 @@ final class PeerClient {
         effects.clear();
     }
 
+    private static boolean capturedTrail;
     private static int captured;
 
     static void captureFrame() {
+        if (watching || worldTick > 0) {
+            var mc = Minecraft.getInstance();
+            if (mc.level == null) return;
+            if (PHOTON && !capturedTrail) {
+                for (var entity : mc.level.entitiesForRendering()) {
+                    if (entity instanceof BulletEntity bullet && bullet.tickCount >= 8) {
+                        require("roa:rattler".equals(String.valueOf(bullet.tracerItem())), "Missing source item on tracked tracer");
+                        LogUtils.getLogger().info("Tracked trail at {} fps", mc.getFps());
+                        screenshot(PeerRun.ROLE + "-trail");
+                        capturedTrail = true;
+                        break;
+                    }
+                }
+            }
+            var player = mc.level.players().stream().filter(p -> p.getGameProfile().getName().equals("Owner")).findFirst().orElse(null);
+            if (player == null || !player.getMainHandItem().is(RoaItems.RATTLER.get())) return;
+            var state = player.getMainHandItem().get(RoaDataComponents.GUN_STATE.get());
+            if (state != null && state.lastFireTime() > observed) {
+                observed = state.lastFireTime();
+                if (!OWNER || observed > 2) screenshot(PeerRun.ROLE + "-world-" + observed);
+            }
+            return;
+        }
         var sample = GunAnimationStateManager.frame();
         if (OWNER && sample != null && !finished) {
             var stack = Minecraft.getInstance().player.getMainHandItem();

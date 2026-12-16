@@ -156,7 +156,7 @@ final class SocketBurst extends ParticleEmitter {
 
     @Override public ParticleConfig.RenderPass effectiveRenderPass() { return pass; }
 
-    private static final class LocalCamera extends Camera {
+    static final class LocalCamera extends Camera {
         void relativeTo(Camera camera, Vec3 origin) {
             setPosition(camera.getPosition().subtract(origin));
             setRotation(camera.getYRot(), camera.getXRot(), camera.getRoll());

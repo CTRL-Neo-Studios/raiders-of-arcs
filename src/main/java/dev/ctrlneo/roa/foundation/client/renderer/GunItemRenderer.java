@@ -10,6 +10,7 @@ import dev.ctrlneo.roa.foundation.client.GunAnimationStateManager;
 import dev.ctrlneo.roa.foundation.client.RoaRigProfiles;
 import mod.azure.azurelib.common.animation.cache.AzIdentifiableItemStackAnimatorCache;
 import mod.azure.azurelib.common.animation.cache.AzItemIdentity;
+import mod.azure.azurelib.common.model.AzBakedModel;
 import mod.azure.azurelib.common.render.item.AzItemRenderer;
 import mod.azure.azurelib.common.render.item.AzItemRendererConfig;
 import mod.azure.azurelib.common.render.item.AzItemRendererPipeline;
@@ -18,9 +19,19 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 
+import org.joml.Matrix4fc;
+
 import java.util.function.Supplier;
 
 public class GunItemRenderer extends AzItemRenderer {
+    /** Optional client callback. The baked model and pose are valid only during this draw. */
+    public interface HeldItemCapture {
+        void capture(ItemStack stack, ItemDisplayContext view, RigProfile profile, AzBakedModel model, Matrix4fc pose);
+    }
+
+    static HeldItemCapture heldItemCapture;
+    public static void setHeldItemCapture(HeldItemCapture capture) { heldItemCapture = capture; }
+
     private final Supplier<RigProfile> profile;
     private final ItemPoseSampler sampler;
 

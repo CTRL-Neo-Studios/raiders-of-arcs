@@ -4,6 +4,8 @@ import com.mojang.logging.LogUtils;
 import dev.ctrlneo.roa.foundation.RoaDataComponents;
 import dev.ctrlneo.roa.foundation.RoaItems;
 import dev.ctrlneo.roa.foundation.RoaPackets;
+import dev.ctrlneo.roa.foundation.entity.BulletEntity;
+import net.minecraft.core.registries.BuiltInRegistries;
 import dev.ctrlneo.roa.foundation.network.packets.ShotMotionPacket;
 import mod.azure.azurelib.common.animation.cache.AzItemIdentity;
 import net.minecraft.core.BlockPos;
@@ -33,6 +35,8 @@ final class PeerHost {
     private int starts;
     private boolean sentMotion;
     private boolean sentRattler;
+    private int worldShots;
+    private boolean distant, returned;
 
     PeerHost(GameTestHelper test) {
         this.test = test;
@@ -65,6 +69,15 @@ final class PeerHost {
             throw new UncheckedIOException(e);
         }
         test.onEachTick(this::tick);
+    }
+
+    private void sendVisual(ItemStack stack, long sequence) {
+        // Match the two production signals. No projectile or inventory consumption in this test.
+        var key = RoaDataComponents.GUN_STATE.get();
+        stack.set(key, stack.get(key).fired(sequence));
+        var packet = new ShotMotionPacket(AzItemIdentity.peek(stack), sequence, .4f, .2f);
+        RoaPackets.sendToPlayer(owner, packet);
+        RoaPackets.sendToPlayer(owner, packet);
     }
 
     private final long[] completionTicks = new long[2];
@@ -113,8 +126,32 @@ final class PeerHost {
                 sentMotion = true;
             }
             if (!sentRattler && stack.is(RoaItems.RATTLER.get()) && !PeerRun.read("rattlerReady").isEmpty()) {
-                RoaPackets.sendToPlayer(owner, new ShotMotionPacket(AzItemIdentity.peek(stack), 2, .4f, .2f));
+                sendVisual(stack, 2);
                 sentRattler = true;
+            }
+            if (sentRattler && !distant && !PeerRun.read("leaveRange").isEmpty()) {
+                distant = true;
+                var far = origin.offset(35, 0, 33);
+                test.getLevel().setBlockAndUpdate(far.below(), Blocks.STONE.defaultBlockState());
+                observer.teleportTo(test.getLevel(), far.getX() + .5, far.getY(), far.getZ() + .5, 135, 0);
+            }
+            if (distant && !returned && !PeerRun.read("returnToRange").isEmpty()) {
+                returned = true;
+                observer.teleportTo(test.getLevel(), origin.getX() + .5, origin.getY(), origin.getZ() + 2, 180, 0);
+            }
+            if (sentRattler && worldShots < 3 && stack.is(RoaItems.RATTLER.get())
+                    && !PeerRun.read("worldReady" + worldShots).isEmpty()) {
+                if (worldShots == 2) test.assertTrue(owner.distanceTo(observer) > 48, "Observer did not leave range");
+                if (worldShots == 0) {
+                    // Cross both sight lines in empty space. Exercise entity tracking independently of the visual cues.
+                    var tracer = new BulletEntity(test.getLevel(), owner, 0, 88, 0, true);
+                    tracer.setTracerItem(BuiltInRegistries.ITEM.getKey(stack.getItem()));
+                    tracer.setPos(origin.getX() - 4, origin.getY() + 2.5, origin.getZ());
+                    tracer.setDeltaMovement(.6, 0, 0);
+                    test.getLevel().addFreshEntity(tracer);
+                    test.runAfterDelay(11, () -> tracer.teleportTo(origin.getX() + 23, origin.getY() + 6, origin.getZ()));
+                }
+                sendVisual(stack, 3 + worldShots++);
             }
             var state = stack.get(RoaDataComponents.GUN_STATE.get());
             if (state != null && state.isReloading() && start != state.reloadStartTime()) {

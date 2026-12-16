@@ -66,7 +66,7 @@ Before switching a playable model to segmented arms, check elbow direction and s
 
 The local [playback inspector](../README.md#inspecting-animation-playback) records animation frames on demand. Reproduce a transition, freeze the history and inspect adjacent frames. The layers page shows running, muted and stopped clips. The sockets page reports the same model-space pivots that supply marker callbacks. A log dump includes full clip names, layer masks, matrices and hand bindings.
 
-The [visual effects roadmap](first-person-effects.md) now covers the owner's first-person flash, smoke and ejected shells. The next effects are trails and impact decals from world events. Public distribution of CtrlMotion remains a separate track.
+The Photon prototype supports [third-person and multiplayer effects](first-person-effects.md#third-person-and-multiplayer-effects) and [projectile trails](first-person-effects.md#projectile-trails). The [visual effects roadmap](first-person-effects.md#remaining-effects) continues with impact effects and decals, then a Photon production decision. The proposed [animator authoring roadmap](animator-authoring.md) follows that work. Public distribution of CtrlMotion remains a separate track.
 
 ## Checks to keep
 

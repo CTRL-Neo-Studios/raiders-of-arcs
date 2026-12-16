@@ -6,6 +6,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -19,6 +20,8 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.function.BiPredicate;
+
 public class BulletEntity extends Projectile {
 
     private static final EntityDataAccessor<Float> DAMAGE =
@@ -29,6 +32,25 @@ public class BulletEntity extends Projectile {
             SynchedEntityData.defineId(BulletEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Boolean> IS_TRACER =
             SynchedEntityData.defineId(BulletEntity.class, EntityDataSerializers.BOOLEAN);
+
+    private static final EntityDataAccessor<String> TRACER_ITEM =
+            SynchedEntityData.defineId(BulletEntity.class, EntityDataSerializers.STRING);
+
+    // Optional client visual. Returning false keeps the built-in particle for this tick.
+    private static BiPredicate<BulletEntity, Vec3> tracerRenderer = (bullet, start) -> false;
+
+    public static void setTracerRenderer(BiPredicate<BulletEntity, Vec3> renderer) {
+        tracerRenderer = renderer;
+    }
+
+    public void setTracerItem(ResourceLocation item) {
+        entityData.set(TRACER_ITEM, item.toString());
+    }
+
+    public ResourceLocation tracerItem() {
+        String id = entityData.get(TRACER_ITEM);
+        return id.isEmpty() ? null : ResourceLocation.tryParse(id);
+    }
 
     private Vec3 spawnPosition;
     private int ticksInAir = 0;
@@ -62,6 +84,7 @@ public class BulletEntity extends Projectile {
         builder.define(RANGE, 50.0f);
         builder.define(ARMOR_PENETRATION, 0.0f);
         builder.define(IS_TRACER, false);
+        builder.define(TRACER_ITEM, "");
     }
 
     @Override
@@ -94,7 +117,8 @@ public class BulletEntity extends Projectile {
 
         // Move the bullet
         Vec3 motion = this.getDeltaMovement();
-        Vec3 newPos = this.position().add(motion);
+        Vec3 start = this.position();
+        Vec3 newPos = start.add(motion);
         this.setPos(newPos);
 
         // Apply gravity based on distance
@@ -110,7 +134,7 @@ public class BulletEntity extends Projectile {
         this.setDeltaMovement(motion.x, motion.y + gravity, motion.z);
 
         // Spawn tracer particles
-        if (this.entityData.get(IS_TRACER) && this.level().isClientSide) {
+        if (this.entityData.get(IS_TRACER) && this.level().isClientSide && !tracerRenderer.test(this, start)) {
             spawnTracerParticles();
         }
     }
@@ -206,6 +230,7 @@ public class BulletEntity extends Projectile {
         compound.putFloat("Damage", this.entityData.get(DAMAGE));
         compound.putFloat("Range", this.entityData.get(RANGE));
         compound.putFloat("ArmorPenetration", this.entityData.get(ARMOR_PENETRATION));
+        compound.putString("TracerItem", entityData.get(TRACER_ITEM));
         compound.putBoolean("IsTracer", this.entityData.get(IS_TRACER));
         compound.putInt("MaxLifeTime", this.maxLifeTime);
         if (spawnPosition != null) {
@@ -221,6 +246,7 @@ public class BulletEntity extends Projectile {
         this.entityData.set(DAMAGE, compound.getFloat("Damage"));
         this.entityData.set(RANGE, compound.getFloat("Range"));
         this.entityData.set(ARMOR_PENETRATION, compound.getFloat("ArmorPenetration"));
+        entityData.set(TRACER_ITEM, compound.getString("TracerItem"));
         this.entityData.set(IS_TRACER, compound.getBoolean("IsTracer"));
         this.maxLifeTime = compound.getInt("MaxLifeTime");
         if (compound.contains("SpawnX")) {

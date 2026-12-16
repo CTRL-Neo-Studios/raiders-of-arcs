@@ -26,18 +26,16 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import org.joml.Matrix4f;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.List;
 
-/** Hand-pass flame sheets stay attached even when the world and hand use different FOVs. */
+/** Local Photon sheets rendered in the active pass. Only the hand pass drives screen exposure. */
 @EventBusSubscriber(modid = Roa.MODID, value = Dist.CLIENT)
-public final class HandFlash {
+public final class FlashLayers {
     private final ResourceLocation effect;
 
-    HandFlash(ResourceLocation effect) { this.effect = effect; }
+    FlashLayers(ResourceLocation effect) { this.effect = effect; }
     private record Layer(ParticleEmitter emitter, TileParticleRenderer renderer, RenderType pass) {}
 
     private static RenderType unlit(ResourceLocation sprite) {
@@ -91,11 +89,8 @@ public final class HandFlash {
         reported = false;
     }
 
-    boolean render(MultiBufferSource buffers, Vector3f eye, Vector3f forward, float age, float strength, long run) {
+    boolean render(MultiBufferSource buffers, Matrix4f base, float age, float strength, boolean world) {
         if (layers.isEmpty()) return false;
-        var base = new Matrix4f(RenderSystem.getModelViewMatrix()).invert().translate(eye)
-                .rotate(new Quaternionf().rotationTo(new Vector3f(1, 0, 0), forward))
-                .rotateX((float) (run % 17) * 2.4f);
         float time = Math.max(.001f, age);
         int visible = 0;
         for (var layer : layers) {
@@ -104,26 +99,28 @@ public final class HandFlash {
             var particles = emitter.getParticles().get(emitter.config.particleRenderType);
             if (particles == null || particles.isEmpty()) continue;
             var out = buffers.getBuffer(layer.pass);
-            var hand = new HandVertices(out, base, strength);
+            var hand = new FlashVertices(out, base, strength, world);
             layer.renderer.renderQueue(hand, particles, local, 1);
             if (hand.visible) visible++;
         }
         elapsed = time;
         if (visible > 0 && !reported && Boolean.getBoolean("motionprobe.photon")) {
             reported = true;
-            LogUtils.getLogger().info("Photon drew {} with {} layers", effect.getPath(), visible);
+            LogUtils.getLogger().info("Photon drew {}{} with {} layers", world ? "world/" : "", effect.getPath(), visible);
         }
         return true;
     }
 
-    // Photon supplies the geometry, UVs and colors. Adapt them to the unlit hand pass.
-    private static final class HandVertices implements VertexConsumer {
+    // Photon supplies the geometry, UVs and colors. Adapt them to the unlit draw pass.
+    private static final class FlashVertices implements VertexConsumer {
         private final VertexConsumer out;
         private final Matrix4f pose;
         private final float strength;
+        private final boolean world;
         private boolean visible;
 
-        HandVertices(VertexConsumer out, Matrix4f pose, float strength) {
+        FlashVertices(VertexConsumer out, Matrix4f pose, float strength, boolean world) {
+            this.world = world;
             this.out = out;
             this.pose = pose;
             this.strength = strength;
@@ -135,7 +132,7 @@ public final class HandFlash {
         @Override public VertexConsumer setColor(int r, int g, int b, int a) {
             int alpha = Math.round(a * strength);
             visible |= alpha > 0;
-            exposure = Math.max(exposure, alpha / 255f);
+            if (!world) exposure = Math.max(exposure, alpha / 255f);
             out.setColor(r, g, b, alpha);
             return this;
         }
