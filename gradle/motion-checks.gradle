@@ -94,14 +94,28 @@ def motionRun = { String name, String mode, List artifacts, String expected, Str
                 }
                 assert !lines.any { it.contains('Photon drew world/rattler/cartridge') || it.contains('Photon drew world/rattler/muzzle_residue') }
                 if (role == 'Observer') {
-                    assert !lines.any { it.contains('Photon drew rattler/') }
+                    assert lines.count { it.contains('Photon drew world/kettle/muzzle_fire with 4 layers') } == 1
+                    assert lines.count { it.contains('Photon drew world/kettle/muzzle_burst_smoke with 4 particles') } == 1
+                    assert !lines.any { it.contains('Photon drew rattler/') || it.contains('Photon drew kettle/') || it.contains('world/kettle/bottle_steam') }
                     return
                 }
+                for (def cue : ['Photon drew kettle/muzzle_fire with 4 layers',
+                                'Photon drew kettle/muzzle_burst_smoke with 4 particles',
+                                'Photon drew kettle/cartridge_eject_smoke with 3 particles',
+                                'Photon drew trail roa:kettle/tracer', 'Photon released trail roa:kettle/tracer']) {
+                    def count = lines.count { it.contains(cue) }
+                    if (count != 1) throw new GradleException("Expected one ${cue}, got ${count}")
+                }
+                def vents = lines.count { it.contains('Photon drew kettle/bottle_steam with 6 particles') }
+                assert !lines.any { it.contains('Disabling roa:kettle binding') }
+                assert lines.any { it.contains('Photon drew kettle/muzzle_residue_smoke') }
+                if (!(vents in 2..4)) throw new GradleException("Expected steam during each complete reload, got ${vents}")
                 def bursts = lines.count { it.contains('Photon drew rattler/muzzle_burst_smoke with 4 particles') }
                 if (bursts != 4) throw new GradleException("Expected three Photon previews and one marker burst, got ${bursts}")
                 // One marker and one isolated preview each. A cartridge preview must not play smoke.
                 assert lines.count { it.contains('Photon drew rattler/muzzle_fire with 4 layers') } == 2
-                assert lines.count { it.contains('Photon drew rattler/cartridge_eject with 1 particles') } == 2
+                // Kettle shares the same cartridge model with Rattler.
+                assert lines.count { it.contains('Photon drew rattler/cartridge_eject with 1 particles') } == 3
                 assert lines.count { it.contains('Photon drew rattler/cartridge_eject_smoke') } == 1
                 for (def cue : ['Photon cartridge impact at',
                                 'Photon drew rattler/cartridge_eject_smoke with 3 particles',

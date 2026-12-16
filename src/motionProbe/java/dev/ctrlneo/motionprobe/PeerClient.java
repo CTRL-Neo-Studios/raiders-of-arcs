@@ -69,6 +69,8 @@ final class PeerClient {
     private static int actionStarts;
     private static int shellCues;
     private static double shellStart = Double.NaN;
+    private static double ventStart = Double.NaN;
+    private static int bottleCues;
     private static boolean sawShell, shellExpired;
     private static int rattlerTicks;
     private static int afterBurst;
@@ -259,6 +261,12 @@ final class PeerClient {
             // Make the full four-tick fade observable even at a low render rate.
             RoaConfig.CLIENT.actionBlendSeconds.set(.2);
             GunAnimationStateManager.onMarker(event -> {
+                if (event.marker().name().equals("bottle_release")) {
+                    bottleCues++;
+                    if (!OWNER || event.socket().isEmpty() || !event.hit().layer().equals("reload"))
+                        poseError = "Invalid bottle cue";
+                    ventStart = event.frame().time().now();
+                }
                 if (event.marker().name().equals("shell_eject")) {
                     shellCues++;
                     if (!OWNER || event.socket().isEmpty() || !event.hit().layer().equals("fire"))
@@ -272,7 +280,6 @@ final class PeerClient {
                         || !event.source().holder().equals(mc.player.getUUID()))
                     poseError = "Marker delivered with wrong playback, frame or socket";
             });
-            if (OWNER) mc.getConnection().sendCommand("ctrlmotion layers");
             ready = true;
             PeerRun.signal(PeerRun.ROLE + "Ready", "yes");
         }
@@ -321,6 +328,8 @@ final class PeerClient {
         if (frame == 245) {
             require(actionStarts == (OWNER ? 1 : 0), "Unexpected action marker count " + actionStarts);
             require(shellCues == (OWNER ? 1 : 0), "Unexpected shell marker count " + shellCues);
+            require(OWNER ? bottleCues >= round + 1 && bottleCues <= actions.size() : bottleCues == 0,
+                    "Unexpected bottle marker count " + bottleCues);
             if (OWNER) require(sawShell && shellExpired, "Missing shell spawn or cleanup");
             require(sawAim && (!OWNER || sawSprint && aimDuringBlend), "Missing sprint-to-aim blend");
             require(sawBare && sawOptic, "Missing bare or equipped stack");
@@ -485,12 +494,18 @@ final class PeerClient {
                     if (rattlerTicks == 99) screenshot("photon-off");
                     if (effects.smokeRequests() > 6 || (sawRattlerShell && effects.smokeRequests() != 6))
                         poseError = "Expected four previews and two marker puffs";
+                } else if (PHOTON) {
+                    if (round == 0 && sample.time().now() - ventStart >= 5 && sample.time().now() - ventStart < 9
+                            && sample.pose().reload() > 0) {
+                        screenshot("kettle-vent");
+                        ventStart = Double.NaN;
+                    }
                 } else if (effects.smokeRequests() > 1) poseError = "Duplicate smoke";
                 if (!sawFlash && effects.flashFrames() > 0) {
                     screenshot("first-person-flash");
                     sawFlash = true;
                 }
-                sawPuff |= effects.smokeRequests() == 1;
+                sawPuff |= effects.smokeRequests() > 0;
             }
             var animator = AzIdentifiableItemStackAnimatorCache.getInstance().getOrNull(stack, AzItemAnimatorView.FIRST_PERSON);
             if (!(animator instanceof GunAzItemAnimator gun) || !gun.sampledAt(sample.time())) {
@@ -536,9 +551,17 @@ final class PeerClient {
         if (round == 0) {
             var connection = mc.getConnection();
             switch (frame) {
+                case 10, 94 -> {
+                    mc.gui.getChat().clearMessages(false);
+                    mc.getToasts().clear();
+                }
                 case 12 -> PeerRun.signal("effectsReady", "yes");
+                case 24 -> connection.sendCommand("ctrlmotion layers");
                 case 29 -> connection.sendCommand("ctrlmotion off");
-                case 44 -> connection.sendCommand("ctrlmotion sockets");
+                case 30 -> {
+                    if (PHOTON) connection.sendCommand("weaponfx trail");
+                }
+                case 122 -> connection.sendCommand("ctrlmotion sockets");
                 case 126 -> {
                     connection.sendCommand("ctrlmotion freeze");
                     frozenFrame = AnimationDebug.selected().frame().time().frame();

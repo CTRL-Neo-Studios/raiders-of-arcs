@@ -26,7 +26,8 @@
     },
     "bottle_steam": {
       "layer": "reload", "event": "bottle_release", "socket": "bottle_nozzle",
-      "type": "smoke", "fx": "roa:kettle/bottle_steam"
+      "type": "smoke", "fx": "roa:kettle/bottle_steam",
+      "direction": [0, 0.56, -1]
     },
     "residual": {
       "layer": "fire", "event": "action_start", "socket": "muzzle",

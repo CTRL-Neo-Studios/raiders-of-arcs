@@ -106,9 +106,11 @@ An absent optional clip is allowed. A muted loop keeps advancing at zero weight.
 
 To try [Photon effect profiles](plans/first-person-effects.md#photon-effect-profiles), run `./gradlew.bat -PphotonPrototype runClient`. Edit [Rattler's bindings](src/photon/resources/assets/roa/weapon_fx/rattler.json) to assign effects to animation markers and sockets. Hold the item in first person and run `/weaponfx` to list its effects or `/weaponfx preview eject_smoke` to try one. Open the [flash, cartridge and trail projects](art/vfx/rattler) with `/photon_editor` in creative single-player.
 
-Use `/weaponfx trail` while holding Rattler for a local preview of its [editable trail](art/vfx/rattler/tracer.fxproj). The [projectile trail guide](plans/first-person-effects.md#projectile-trails) covers the Photon curves, export and per-item binding.
+For Kettle, open the [steam projects](art/vfx/kettle) and [effect bindings](src/photon/resources/assets/roa/weapon_fx/kettle.json). Try `/weaponfx preview bottle_steam` to isolate the puff, then reload to see it travel from the moving bottle nozzle. The [Kettle guide](plans/first-person-effects.md#kettle-steam) covers timing, color and export.
 
-Rattler's Photon flash and smoke burst also appear in both F5 views and for nearby players using the prototype. Set `"visibility": ["first_person", "third_person"]` on a fire binding to opt in. Omitting the field keeps it first-person-only. [World playback and limits](plans/first-person-effects.md#third-person-and-multiplayer-effects) explains how the two views share an event.
+Use `/weaponfx trail` while holding either item to preview its trail. The [projectile trail guide](plans/first-person-effects.md#projectile-trails) covers the Photon curves, export and per-item binding.
+
+Both items show the Photon flash and smoke burst in both F5 views and for nearby players using the prototype. Set `"visibility": ["first_person", "third_person"]` on a fire binding to opt in. Omitting the field keeps it first-person-only. [World playback and limits](plans/first-person-effects.md#third-person-and-multiplayer-effects) explains how the two views share an event.
 
 Kettle and Rattler bind the `action_start` marker on their fire layer to the `muzzle` socket. Move the empty `roa_muzzle` group in Blockbench to change the effect origin. Export the geometry after moving a group. Change the marker time or selected socket in **Sockets & markers**, then export the rig profile.
 

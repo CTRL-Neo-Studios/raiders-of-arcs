@@ -49,6 +49,18 @@ For example, this profile plays one puff on the support hand on each visible spr
 - For smoke and particles, `follow_ticks` keeps the emitter attached while emitted particles remain in world space. Omit it for a one-shot. An optional `release_delay_ticks` waits for attack release, then delays the start. Pressing attack again interrupts the plume. Durations use 20 ticks per second.
 - The profile replaces default marker effects for that item. Omit a binding to skip it, or use an empty `effects` object to suppress all effects. An item without a profile keeps RoA's built-in visuals. F3+T reloads the profiles. Invalid JSON retains the last valid profile if one exists. An invalid socket or effect disables only its binding until reload.
 
+### Kettle steam
+
+[Kettle's profile](../src/photon/resources/assets/roa/weapon_fx/kettle.json) uses four white flash layers and a pale tracer. On flash bindings, `exposure_color` controls how much each screen color channel brightens in first person. Kettle uses equal channels (`#1c1c1c`). Rattler uses the warm default (`#281608`). Edit the flash sprites and gradients in Photon to change the flash itself. Kettle shares Rattler's cartridge model and has its own ejection smoke.
+
+The opening steam burst lasts 8–13 ticks at 53% initial opacity. The residual emitter starts 30 ticks after release and follows the muzzle for 70 ticks. Each wisp starts at 35% opacity and drifts independently for 18–26 ticks. Smoke receives world lighting.
+
+The [Kettle rig](../src/main/resources/assets/roa/ctrlmotion/rigs/kettle.json) fires `bottle_release` at 0.8 seconds in `weapon.reload`. The `bottle_nozzle` socket follows `compressed_air_bottle`. Move its child `roa_bottle_nozzle` in Blockbench to change the origin. The six-particle burst plays once in first person, where the bottle removal is animated.
+
+1. Hold Kettle and run `/weaponfx preview bottle_steam` for the isolated puff. Reload to judge timing. Try `/weaponfx preview burst`, `/weaponfx preview residual` and `/weaponfx trail` for the other previews.
+2. In creative single-player, open a [Kettle project](../art/vfx/kettle) with `/photon_editor`. Save the project and use **File → Export → Export FX (Definition Only)** to replace the matching [Kettle definition](../src/photon/resources/assets/roa/fx/kettle).
+3. Run `./gradlew.bat -PphotonPrototype processPhotonResources` and press F3+T. Include `processResources` if you changed the rig or geometry too.
+
 ### Third-person and multiplayer effects
 
 Each binding defaults to `"visibility": ["first_person"]`. Use `["third_person"]` for the held world model alone or both names for both perspectives. Rattler uses both for the flash and burst smoke. Its cartridge, ejection smoke and delayed plume retain the default.
@@ -121,15 +133,15 @@ The [sprites](../src/photon/resources/assets/roa/textures/fx/rattler) include a 
 
 Use one non-looping world-space emitter per smoke, particle or cartridge file. World particles sample the Minecraft light map at their interpolated positions. Keep Fixed Light and Light Emission disabled in the editor to match gameplay. The adapter disables both overrides for world effects. Keep collision off for smoke. Cartridges support solid blocks only. The adapter recycles the oldest at 30 live cartridges on full quality or 10 on decreased. Level geometry can occlude these particles and the hand draws over them.
 
-Flash layers are non-looping local particle emitters in Vertical render mode with one texture material each. Photon simulates the particles and generates vertices. RoA draws them in the selected pass. Only the first-person flash drives the warm pre-HUD exposure from its alpha and `flashStrength`. Custom Photon shaders and post-processing do not transfer to the hand pass. The socket adapter does not support FX timelines, trails or nested emitters. Projectile trails use the separate world binding above. Kettle and default builds keep the original presentation.
+Flash layers are non-looping local particle emitters in Vertical render mode with one texture material each. Photon simulates the particles and generates vertices. RoA draws them in the selected pass. Only the first-person flash drives pre-HUD exposure from its alpha, `exposure_color` and `flashStrength`. Custom Photon shaders and post-processing do not transfer to the hand pass. The socket adapter does not support FX timelines, trails or nested emitters. Projectile trails use the separate world binding above. Default builds keep the original presentation.
 
-Run `./gradlew.bat -PphotonPrototype checkMotionPeers --configuration-cache --parallel --max-workers=5` for the isolated two-client check. It checks the supplied layer and particle counts, a cartridge impact, both isolated previews, socket motion, expiry and cleanup. If you change the layer or particle counts, update the expected counts in [motion-checks.gradle](../gradle/motion-checks.gradle). Review `photon-*.png` and `rattler-shell.png` under `build/motion-checks/peers/`.
+Run `./gradlew.bat -PphotonPrototype checkMotionPeers --configuration-cache --parallel --max-workers=5` for the isolated two-client check. It checks the supplied layer and particle counts, repeated bottle releases, a cartridge impact, isolated previews, socket motion, expiry and cleanup. If you change the layer or particle counts, update the expected counts in [motion-checks.gradle](../gradle/motion-checks.gradle). Review `first-person-flash.png`, `kettle-vent.png`, `photon-*.png` and `rattler-shell.png` under `build/motion-checks/peers/`.
 
 Add `-PphotonCapture` to the peer check to capture the Rattler sequence at night, one PNG per rendered game tick. The files start at `rattler-frame-108.png` in the same directory. Play the sequence at 20 fps.
 
 ## Remaining effects
 
-Rattler has first-person effects, world effects and projectile trails in the Photon prototype. Impact effects and decals are next, followed by the production decision. After the production decision, continue with [animator authoring](animator-authoring.md). [CtrlMotion distribution](animation-library.md) is a separate release track.
+Kettle and Rattler have first-person effects, world effects and projectile trails in the Photon prototype. Impact effects and decals are next, followed by the production decision. After the production decision, continue with [animator authoring](animator-authoring.md). [CtrlMotion distribution](animation-library.md) is a separate release track.
 
 ### 1. Third-person and multiplayer effects — implemented in the prototype
 
@@ -149,7 +161,7 @@ Map confirmed block impacts to material-specific particle effects with a default
 
 Decide whether Photon should be required, optional or remain a development prototype. Compare installation cost, supported editor features, frame time and compatibility with a dedicated server. Keep Photon dependencies outside CtrlMotion. Record the decision before changing packaging.
 
-If adopted, give Kettle its own profile and editable assets, document the export workflow and remove redundant prototype code after checking visual parity. Retain the built-in path wherever the chosen dependency policy needs it.
+If adopted, check visual parity for Kettle and Rattler before removing redundant prototype code. Retain the built-in path wherever the chosen dependency policy needs it.
 
 **Acceptance check.** Test packaged clients and a dedicated server, including every supported dependency combination. Verify both weapons, F3+T, missing resources and the documented fallback. Repeat the owner and observer checks under load.
 

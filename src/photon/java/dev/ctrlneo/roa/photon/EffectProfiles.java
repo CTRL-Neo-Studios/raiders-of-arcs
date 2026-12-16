@@ -1,6 +1,7 @@
 package dev.ctrlneo.roa.photon;
 
 import com.google.gson.JsonObject;
+import com.lowdragmc.photon.client.fx.FXHelper;
 import com.mojang.logging.LogUtils;
 import dev.ctrlneo.ctrlmotion.api.MarkerTimeline;
 import dev.ctrlneo.roa.Roa;
@@ -20,6 +21,7 @@ import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -87,10 +89,16 @@ public final class EffectProfiles {
         });
         profiles = Map.copyOf(next);
         var visible = new HashMap<ResourceLocation, List<Binding>>();
+        // Warm the definitions before the first short flash. Photon schedules GPU work on the render thread.
+        var definitions = new HashSet<ResourceLocation>();
         profiles.forEach((item, profile) -> {
             var bindings = profile.effects;
-            if (bindings != null && bindings.stream().anyMatch(b -> b.visibility.contains(Visibility.THIRD_PERSON))) visible.put(item, bindings);
+            if (profile.tracer != null) definitions.add(profile.tracer);
+            if (bindings == null) return;
+            for (var binding : bindings) definitions.add(binding.fx);
+            if (bindings.stream().anyMatch(b -> b.visibility.contains(Visibility.THIRD_PERSON))) visible.put(item, bindings);
         });
+        FXHelper.preload(definitions);
         world = Map.copyOf(visible);
         WorldEffects.clear();
         ProjectileTrails.clear();

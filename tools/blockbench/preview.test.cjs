@@ -151,7 +151,11 @@ assert.equal(exported.sockets.sample, 'weaponbody');
 assert.deepEqual(exported.markers.at(-1), {clip:'weapon.reload', time:.825, name:'accent', socket:'sample'});
 Timeline.time = .1;
 view.render();
+assert.match(cue('time').textContent, /bottle_release at 0\.8s/);
+Timeline.time = .81;
+view.render();
 assert.match(cue('time').textContent, /accent/);
+set('cueList', '1');
 cue('jump').click();
 assert.equal(Timeline.time, .825);
 assert.equal(previews, 1);
@@ -170,7 +174,7 @@ delete globalThis.Timeline;
 delete Animator.preview;
 for (const bad of [{time:-1}, {time:4}, {socket:'absent'}, {clip:'unknown'}]) {
     imported = structuredClone(original);
-    Object.assign(imported.markers[0], bad);
+    Object.assign(imported.markers.find(m => m.name === 'action_start'), bad);
     profileAction('import').click();
     assert.match(profileAction('status').textContent, /marker/);
 }

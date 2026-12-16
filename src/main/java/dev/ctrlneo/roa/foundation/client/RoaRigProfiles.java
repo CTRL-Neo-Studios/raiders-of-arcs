@@ -65,6 +65,10 @@ public final class RoaRigProfiles {
         return REGISTRY.find(id).map(handle -> handle.get().transitions()).orElse(Map.of());
     }
 
+    public static boolean declaresSocket(ResourceLocation id, String socket) {
+        return REGISTRY.find(id).map(handle -> handle.get().rig().sockets().containsKey(socket)).orElse(false);
+    }
+
     public static void validate(RigProfile profile, Map<String, String> parents) {
         if (profile.layers().size() != ROLES.size()) throw new IllegalArgumentException("Expected layers " + ROLES);
         for (String role : ROLES) profile.layer(role);

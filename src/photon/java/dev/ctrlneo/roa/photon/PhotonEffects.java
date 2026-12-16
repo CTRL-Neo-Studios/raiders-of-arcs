@@ -10,6 +10,7 @@ import dev.ctrlneo.ctrlmotion.api.MarkerTimeline;
 import dev.ctrlneo.ctrlmotion.api.SocketTransform;
 import dev.ctrlneo.ctrlmotion.api.MotionFrame;
 import dev.ctrlneo.roa.RoaConfig;
+import dev.ctrlneo.roa.foundation.client.RoaRigProfiles;
 import dev.ctrlneo.roa.foundation.client.renderer.FirstPersonEffects;
 import dev.ctrlneo.roa.photon.EffectProfiles.Binding;
 import dev.ctrlneo.roa.photon.EffectProfiles.Type;
@@ -88,7 +89,9 @@ final class PhotonEffects implements FirstPersonEffects.Style {
         for (var track : tracks) {
             if (track.failed == generation) continue;
             if (!sockets.containsKey(track.binding.socket())) {
-                track.fail(new IllegalArgumentException("Unknown socket " + track.binding.socket()));
+                // AnimatedSockets omits singular transforms while a clip hides a parent at zero scale.
+                if (RoaRigProfiles.declaresSocket(item, track.binding.socket())) track.reset(false);
+                else track.fail(new IllegalArgumentException("Unknown socket " + track.binding.socket()));
                 continue;
             }
             if (!track.allowed()) {

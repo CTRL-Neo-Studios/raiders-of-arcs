@@ -127,7 +127,12 @@ public final class ClientCheck {
         if (profile.markers().stream().noneMatch(m -> m.name().equals("shell_eject")
                 && "eject".equals(m.socket()) && sockets.containsKey(m.socket())))
             throw new AssertionError(name + " failed to resolve the shell marker");
-        if (!kettle) {
+        if (kettle) {
+            if (profile.markers().stream().noneMatch(m -> m.clip().equals("weapon.reload")
+                    && m.name().equals("bottle_release") && "bottle_nozzle".equals(m.socket())
+                    && sockets.containsKey(m.socket())))
+                throw new AssertionError("Missing Kettle bottle release marker or socket");
+        } else {
             checkRattlerHand(model, item.getDefaultInstance());
         }
         for (boolean left : new boolean[]{false, true})
