@@ -35,7 +35,12 @@ import java.util.List;
 public final class FlashLayers {
     private final ResourceLocation effect;
 
-    FlashLayers(ResourceLocation effect) { this.effect = effect; }
+    private final int exposureColor;
+
+    FlashLayers(ResourceLocation effect, int exposureColor) {
+        this.effect = effect;
+        this.exposureColor = exposureColor;
+    }
     private record Layer(ParticleEmitter emitter, TileParticleRenderer renderer, RenderType pass) {}
 
     private static RenderType unlit(ResourceLocation sprite) {
@@ -49,7 +54,7 @@ public final class FlashLayers {
                         .createCompositeState(false));
     }
 
-    private static float exposure;
+    private static int exposureRed, exposureGreen, exposureBlue;
     private final Camera local = new Camera();
     private final List<Layer> layers = new ArrayList<>();
     private int duration;
@@ -112,7 +117,7 @@ public final class FlashLayers {
     }
 
     // Photon supplies the geometry, UVs and colors. Adapt them to the unlit draw pass.
-    private static final class FlashVertices implements VertexConsumer {
+    private final class FlashVertices implements VertexConsumer {
         private final VertexConsumer out;
         private final Matrix4f pose;
         private final float strength;
@@ -132,7 +137,12 @@ public final class FlashLayers {
         @Override public VertexConsumer setColor(int r, int g, int b, int a) {
             int alpha = Math.round(a * strength);
             visible |= alpha > 0;
-            if (!world) exposure = Math.max(exposure, alpha / 255f);
+            if (!world) {
+                float gain = alpha / 255f;
+                exposureRed = Math.max(exposureRed, Math.round((exposureColor >> 16) * gain));
+                exposureGreen = Math.max(exposureGreen, Math.round(((exposureColor >> 8) & 255) * gain));
+                exposureBlue = Math.max(exposureBlue, Math.round((exposureColor & 255) * gain));
+            }
             out.setColor(r, g, b, alpha);
             return this;
         }
@@ -142,7 +152,7 @@ public final class FlashLayers {
         @Override public VertexConsumer setNormal(float x, float y, float z) { return this; }
     }
 
-    // Multiply the resolved scene by 1 + a short warm gain before the HUD. Preserve black and alpha.
+    // Multiply the resolved scene by 1 + a short per-channel gain before the HUD. Preserve black and alpha.
     private static final RenderType EXPOSURE = RenderType.create("roa_flash_exposure", DefaultVertexFormat.POSITION_COLOR,
             VertexFormat.Mode.QUADS, 256, RenderType.CompositeState.builder()
                     .setShaderState(RenderStateShard.POSITION_COLOR_SHADER)
@@ -157,16 +167,15 @@ public final class FlashLayers {
                     })).createCompositeState(false));
 
     @SubscribeEvent
-    public static void begin(RenderFrameEvent.Pre event) { exposure = 0; }
+    public static void begin(RenderFrameEvent.Pre event) { exposureRed = exposureGreen = exposureBlue = 0; }
 
     @SubscribeEvent
     public static void expose(RenderGuiEvent.Pre event) {
-        if (exposure <= 0) return;
+        if ((exposureRed | exposureGreen | exposureBlue) == 0) return;
         var gui = event.getGuiGraphics();
-        int color = 0xff000000 | (Math.round(40 * exposure) << 16)
-                | (Math.round(22 * exposure) << 8) | Math.round(8 * exposure);
+        int color = 0xff000000 | (exposureRed << 16) | (exposureGreen << 8) | exposureBlue;
         gui.fill(EXPOSURE, 0, 0, gui.guiWidth(), gui.guiHeight(), color);
         gui.flush();
-        exposure = 0;
+        exposureRed = exposureGreen = exposureBlue = 0;
     }
 }

@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "tracer": "roa:kettle/tracer",
+  "tracer_socket": "muzzle",
+  "effects": {
+    "flash": {
+      "layer": "fire", "event": "action_start", "socket": "muzzle",
+      "visibility": ["first_person", "third_person"],
+      "type": "flash", "exposure_color": "#1c1c1c", "fx": "roa:kettle/muzzle_fire"
+    },
+    "burst": {
+      "layer": "fire", "event": "action_start", "socket": "muzzle",
+      "visibility": ["first_person", "third_person"],
+      "type": "smoke", "fx": "roa:kettle/muzzle_burst_smoke",
+      "orientation": "camera", "roll": 45
+    },
+    "cartridge": {
+      "layer": "fire", "event": "shell_eject", "socket": "eject",
+      "type": "cartridge", "fx": "roa:rattler/cartridge_eject",
+      "direction": [1, 0.87, -0.28]
+    },
+    "eject_smoke": {
+      "layer": "fire", "event": "shell_eject", "socket": "eject",
+      "type": "smoke", "fx": "roa:kettle/cartridge_eject_smoke",
+      "direction": [1, 0.87, -0.28]
+    },
+    "bottle_steam": {
+      "layer": "reload", "event": "bottle_release", "socket": "bottle_nozzle",
+      "type": "smoke", "fx": "roa:kettle/bottle_steam"
+    },
+    "residual": {
+      "layer": "fire", "event": "action_start", "socket": "muzzle",
+      "type": "smoke", "fx": "roa:kettle/muzzle_residue_smoke",
+      "orientation": "world", "release_delay_ticks": 30, "follow_ticks": 70
+    }
+  }
+}

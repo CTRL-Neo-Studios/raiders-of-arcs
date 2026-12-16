@@ -1238,6 +1238,11 @@
 					]
 				},
 				{
+					"name": "roa_bottle_nozzle",
+					"parent": "compressed_air_bottle",
+					"pivot": [-0.5, 12, -6.28]
+				},
+				{
 					"name": "battery_pack_left",
 					"parent": "weaponbody",
 					"pivot": [0.5, 5.55398, -1.15251],

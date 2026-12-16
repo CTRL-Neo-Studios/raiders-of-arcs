@@ -208,7 +208,7 @@ final class PhotonEffects implements FirstPersonEffects.Style {
             run = sequence;
             start = now;
             if (binding.type() == Type.FLASH) {
-                flash = new FlashLayers(binding.fx());
+                flash = new FlashLayers(binding.fx(), binding.exposureColor());
                 try {
                     end = start + flash.start(definition(), Minecraft.getInstance().level);
                 } catch (RuntimeException bad) {

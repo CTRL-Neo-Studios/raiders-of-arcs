@@ -4,8 +4,9 @@
   "texture": "roa:textures/item/weapons/kettle.png",
   "animations": "roa:animations/item/weapons/kettle.animation.json",
   "root": "transform",
-  "sockets": {"aim": "roa_aim", "camera": "roa_camera", "body": "weaponbody", "support": "leftArm", "muzzle": "roa_muzzle", "eject": "roa_eject"},
+  "sockets": {"aim": "roa_aim", "camera": "roa_camera", "body": "weaponbody", "support": "leftArm", "muzzle": "roa_muzzle", "eject": "roa_eject", "bottle_nozzle": "roa_bottle_nozzle"},
   "markers": [
+    {"clip": "weapon.reload", "time": 0.8, "name": "bottle_release", "socket": "bottle_nozzle"},
     {"clip": "weapon.fire", "time": 0, "name": "action_start", "socket": "muzzle"},
     {"clip": "weapon.fire", "time": 0.05, "name": "shell_eject", "socket": "eject"},
     {"clip": "weapon.sprinting", "time": 0.0667, "name": "stride", "socket": "support"},
