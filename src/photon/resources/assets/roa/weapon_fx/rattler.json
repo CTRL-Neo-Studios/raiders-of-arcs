@@ -1,6 +1,7 @@
 {
   "version": 1,
   "tracer": "roa:rattler/tracer",
+  "tracer_socket": "muzzle",
   "effects": {
     "flash": {
       "layer": "fire", "event": "action_start", "socket": "muzzle",

@@ -83,11 +83,16 @@ To assign a trail, put `tracer` alongside `effects` in the item profile. A trail
 ```json
 {
   "version": 1,
-  "tracer": "roa:rattler/tracer"
+  "tracer": "roa:rattler/tracer",
+  "tracer_socket": "muzzle"
 }
 ```
 
-The item ID travels with each tracked tracer and survives slot changes. The client follows the entity in world space, independent of sockets and camera mode. No extra per-frame or per-tick effect packets are sent. [ProjectileRibbon](../src/photon/java/dev/ctrlneo/roa/photon/ProjectileRibbon.java) uses Photon’s CPU trail renderer with a local origin for precision. Keep one Trail Emitter in Window mode with positive time, zero start delay, a material and no timeline. The entity controls the lifetime and position. The adapter samples once per tick, interpolates the head per frame and limits history to 16 ticks.
+Use the rig’s logical socket name in `tracer_socket` (default `muzzle`). For example, Rattler maps `muzzle` to the `roa_muzzle` bone. The standalone preview shows the ribbon in open space. To check alignment, use the actual item.
+
+During the launch tick the owner uses the animated hand socket after aim alignment and camera effects. Minecraft renders the hand after world particles, so RoA submits that initial ribbon in the hand pass using the world projection. F5 and other players use both the position and the local −Z axis of the held model’s socket. Author that axis along the barrel. The ribbon follows it for three blocks, then blends toward the tracked direction through nine blocks. The position offset in either view eases out from eight to 32 blocks. After the launch tick the reference pose stays fixed in world space as the camera or item moves. Late tracking, a missing socket or an unavailable owner falls back to the entity position.
+
+The item ID travels with each tracked tracer and survives slot changes. Minecraft caps the motion components in its entity spawn packet. RoA includes the original visual displacement in the initial entity data so a diagonal launch keeps its direction. After that, the renderer uses the server position samples Minecraft already sends. No extra per-frame or per-tick effect packets are sent. [ProjectileRibbon](../src/photon/java/dev/ctrlneo/roa/photon/ProjectileRibbon.java) uses Photon’s CPU trail renderer with a local origin for precision. Keep one Trail Emitter in Window mode with positive time, zero start delay, a material and no timeline. The entity controls the lifetime and position. The adapter samples once per tick, interpolates the head per frame and limits history to 16 ticks.
 
 [ProjectileTrails](../src/photon/java/dev/ctrlneo/roa/photon/ProjectileTrails.java) allows up to 64 ribbons on All or 24 on Decreased, including the preview. Minimal, `/weaponfx off`, missing or unsupported definitions, no binding and excess trails use the original particle path. A position jump over 16 blocks starts fresh. Entity removal, world unload and resource reload clear the relevant history.
 
@@ -132,7 +137,7 @@ See [world playback](#third-person-and-multiplayer-effects) for the profile form
 
 ### 2. Projectile trails — implemented in the prototype
 
-See [projectile trails](#projectile-trails) for authoring and limits. The peer harness checks a local preview and a tracked tracer in both views. A teleport splits the test path. Both clients must draw and release each segment. The probe samples intermediate frames to check that the head follows the segment without accumulating render-frame history. See `Owner-trail.png` and `Observer-trail.png` in the peer capture directory.
+See [projectile trails](#projectile-trails) for authoring and limits. The peer harness checks a local preview, projected tail alignment against the hand socket at different camera rotations, including ADS, and held model launches in both views. A teleport splits the test path. Both clients must draw and release each segment. The probe samples intermediate frames to check that the head follows the segment without accumulating render-frame history. Compare `hand-trail-hip-*.png`, `hand-trail-aim-*.png`, `hand-trail-fire-*.png` and consecutive `Observer-segment-*.png` frames in the peer capture directory.
 
 ### 3. Impact effects and decals
 

@@ -19,6 +19,7 @@ import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.joml.Vector3f;
 
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /** One local playback's transient visuals. Capture after alignment, submit after AzureLib finishes its buffer. */
@@ -78,6 +79,7 @@ public final class FirstPersonEffects {
     private boolean smoke;
     private MotionFrame.Time sampled, drawn;
     private Matrix4f worldToClip;
+    private Consumer<View> viewRequest;
     private Vector3f center;
     private int flashes, puffs;
     private final Shells shells = new Shells();
@@ -90,6 +92,7 @@ public final class FirstPersonEffects {
         anchored = false;
         center = null;
         worldToClip = null;
+        viewRequest = null;
         eject = null;
         if (frame.sockets().isEmpty()) {
             clear();
@@ -134,19 +137,29 @@ public final class FirstPersonEffects {
         preview = eject = socket = null;
         smoke = false;
         worldToClip = null;
+        viewRequest = null;
         center = null;
     }
 
+    /** Request this frame's aligned hand view, independently of animation marker timing. */
+    public void requestView(Consumer<View> request) {
+        viewRequest = viewRequest == null ? request : viewRequest.andThen(request);
+    }
+
     public void world(Matrix4fc projection, Matrix4fc view) {
-        if (custom ? style.needsWorld() : smoke || preview != null || eject != null)
+        if (viewRequest != null || (custom ? style.needsWorld() : smoke || preview != null || eject != null))
             worldToClip = new Matrix4f(projection).mul(view);
     }
 
     public void anchor(MotionFrame<?> frame, Matrix4fc modelToHand) {
         if (sampled != frame.time() || drawn == sampled || anchored) return;
         anchored = true;
-        if (!custom && socket == null && preview == null && eject == null) return;
+        if (viewRequest == null && !custom && socket == null && preview == null && eject == null) return;
         var view = new View(frame, new Matrix4f(RenderSystem.getModelViewMatrix()).mul(modelToHand), worldToClip);
+        if (viewRequest != null) {
+            viewRequest.accept(view);
+            viewRequest = null;
+        }
         if (custom) {
             style.anchor(view);
             return;

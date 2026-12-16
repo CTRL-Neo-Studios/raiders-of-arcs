@@ -80,8 +80,10 @@ def motionRun = { String name, String mode, List artifacts, String expected, Str
             if (photonTest) {
                 def lines = log.get().asFile.readLines('UTF-8')
                 // Two shared F5 bursts. The observer also sees the opening shot, the owner the distant shot.
-                // Two disjoint segments across a teleport plus an owner-only command preview.
-                def trails = role == 'Owner' ? 3 : 2
+                // Three first-person launches, two F5 segments across a teleport and one local preview.
+                def trails = role == 'Owner' ? 6 : 5
+                assert lines.count { it.contains('Photon aligned hand trail muzzle') } == (role == 'Owner' ? 3 : 0)
+                assert lines.count { it.contains('Photon anchored world trail') } == (role == 'Owner' ? 1 : 4)
                 assert lines.count { it.contains('Photon drew trail roa:rattler/tracer') } == trails
                 assert lines.count { it.contains('Photon released trail roa:rattler/tracer') } == trails
                 def expectedWorld = 3

@@ -75,7 +75,10 @@ public final class WorldEffects {
                         || player.position().distanceToSqr(camera) > RANGE * RANGE) continue;
                 var item = BuiltInRegistries.ITEM.getKey(stack.getItem());
                 var bindings = EffectProfiles.worldBindings(item);
-                if (bindings == null) continue;
+                if (bindings == null) {
+                    if (!ProjectileTrails.needsWorldSocket(player, item)) continue;
+                    bindings = List.of();
+                }
                 var id = AzItemIdentity.peek(stack);
                 if (id == null) continue;
                 long sequence = sequence(player, stack);
@@ -124,13 +127,15 @@ public final class WorldEffects {
 
     private static void capture(ItemStack stack, ItemDisplayContext view, RigProfile profile, AzBakedModel model, Matrix4fc pose) {
         var p = drawing;
-        if (p == null || !p.active || p.sockets != null || !pose.isFinite()) return;
+        if (p == null || p.sockets != null || !pose.isFinite()) return;
+        if (!p.active && !ProjectileTrails.needsWorldSocket(p.player, p.item)) return;
         var main = p.player.getMainArm() == HumanoidArm.RIGHT
                 ? ItemDisplayContext.THIRD_PERSON_RIGHT_HAND : ItemDisplayContext.THIRD_PERSON_LEFT_HAND;
         if (view != main || !p.matches(BuiltInRegistries.ITEM.getKey(stack.getItem()), AzItemIdentity.peek(stack))) return;
         p.profile = profile;
         p.sockets = new HashMap<>();
         AnimatedSockets.sample(model, profile.rig()).forEach((name, socket) -> p.sockets.put(name, socket.inSpace(pose)));
+        ProjectileTrails.worldLaunch(p.player, p.item, p.sockets);
     }
 
     private static final class Playback {

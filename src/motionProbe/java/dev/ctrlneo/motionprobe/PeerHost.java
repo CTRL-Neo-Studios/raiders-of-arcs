@@ -35,7 +35,7 @@ final class PeerHost {
     private int starts;
     private boolean sentMotion;
     private boolean sentRattler;
-    private int worldShots;
+    private int worldShots, handTrails;
     private boolean distant, returned;
 
     PeerHost(GameTestHelper test) {
@@ -78,6 +78,19 @@ final class PeerHost {
         var packet = new ShotMotionPacket(AzItemIdentity.peek(stack), sequence, .4f, .2f);
         RoaPackets.sendToPlayer(owner, packet);
         RoaPackets.sendToPlayer(owner, packet);
+    }
+
+    private BulletEntity visualTracer(ItemStack stack, boolean slow) {
+        var tracer = new BulletEntity(test.getLevel(), owner, 0, 88, 0, true);
+        tracer.setTracerItem(BuiltInRegistries.ITEM.getKey(stack.getItem()));
+        var forward = owner.getLookAngle();
+        tracer.setPos(owner.getEyePosition().add(forward.scale(.5)));
+        if (slow) tracer.setDeltaMovement(forward.scale(.6));
+        else tracer.shoot(forward, 0);
+        test.getLevel().addFreshEntity(tracer);
+        // End the fast fixtures before they can leave tracking and reappear during the range test.
+        if (!slow) test.runAfterDelay(4, tracer::discard);
+        return tracer;
     }
 
     private final long[] completionTicks = new long[2];
@@ -125,7 +138,13 @@ final class PeerHost {
                 RoaPackets.sendToPlayer(owner, shot);
                 sentMotion = true;
             }
+            if (stack.is(RoaItems.RATTLER.get()) && handTrails < 2
+                    && !PeerRun.read("handTrail" + handTrails).isEmpty()) {
+                visualTracer(stack, false);
+                handTrails++;
+            }
             if (!sentRattler && stack.is(RoaItems.RATTLER.get()) && !PeerRun.read("rattlerReady").isEmpty()) {
+                if (handTrails == 2) visualTracer(stack, false);
                 sendVisual(stack, 2);
                 sentRattler = true;
             }
@@ -143,12 +162,7 @@ final class PeerHost {
                     && !PeerRun.read("worldReady" + worldShots).isEmpty()) {
                 if (worldShots == 2) test.assertTrue(owner.distanceTo(observer) > 48, "Observer did not leave range");
                 if (worldShots == 0) {
-                    // Cross both sight lines in empty space. Exercise entity tracking independently of the visual cues.
-                    var tracer = new BulletEntity(test.getLevel(), owner, 0, 88, 0, true);
-                    tracer.setTracerItem(BuiltInRegistries.ITEM.getKey(stack.getItem()));
-                    tracer.setPos(origin.getX() - 4, origin.getY() + 2.5, origin.getZ());
-                    tracer.setDeltaMovement(.6, 0, 0);
-                    test.getLevel().addFreshEntity(tracer);
+                    var tracer = visualTracer(stack, true);
                     test.runAfterDelay(11, () -> tracer.teleportTo(origin.getX() + 23, origin.getY() + 6, origin.getZ()));
                 }
                 sendVisual(stack, 3 + worldShots++);

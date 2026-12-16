@@ -19,6 +19,7 @@ import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.NotNull;
+import org.joml.Vector3f;
 
 import java.util.function.BiPredicate;
 
@@ -35,6 +36,14 @@ public class BulletEntity extends Projectile {
 
     private static final EntityDataAccessor<String> TRACER_ITEM =
             SynchedEntityData.defineId(BulletEntity.class, EntityDataSerializers.STRING);
+
+    // Spawn packets clamp motion per axis. Preserve the original first visual segment for fast tracers.
+    private static final EntityDataAccessor<Vector3f> TRACER_STEP =
+            SynchedEntityData.defineId(BulletEntity.class, EntityDataSerializers.VECTOR3);
+
+    public Vec3 tracerStep() {
+        return new Vec3(entityData.get(TRACER_STEP));
+    }
 
     // Optional client visual. Returning false keeps the built-in particle for this tick.
     private static BiPredicate<BulletEntity, Vec3> tracerRenderer = (bullet, start) -> false;
@@ -85,6 +94,7 @@ public class BulletEntity extends Projectile {
         builder.define(ARMOR_PENETRATION, 0.0f);
         builder.define(IS_TRACER, false);
         builder.define(TRACER_ITEM, "");
+        builder.define(TRACER_STEP, new Vector3f());
     }
 
     @Override
@@ -222,6 +232,7 @@ public class BulletEntity extends Projectile {
         ).normalize();
 
         this.setDeltaMovement(spread.scale(BULLET_VELOCITY));
+        if (entityData.get(IS_TRACER)) entityData.set(TRACER_STEP, getDeltaMovement().toVector3f());
     }
 
     @Override

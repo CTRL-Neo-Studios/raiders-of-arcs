@@ -204,7 +204,14 @@ final class PeerClient {
                         mc.gui.getChat().clearMessages(false);
                         mc.getToasts().clear();
                     }
-                    case 12 -> mc.getConnection().sendCommand("weaponfx trail");
+                    case 6 -> {
+                        mc.player.setYRot(-72);
+                        mc.player.setXRot(-12);
+                    }
+                    case 60 -> mc.getConnection().sendCommand("weaponfx trail");
+                    case 19 -> PeerRun.signal("handTrail0", "yes");
+                    case 43 -> mc.player.setXRot(-8);
+                    case 48 -> PeerRun.signal("handTrail1", "yes");
                     case 10, 38, 74, 94 -> mc.getConnection().sendCommand("rattlerfx preview");
                     case 26 -> {
                         mc.player.setYRot(63);
@@ -214,6 +221,10 @@ final class PeerClient {
                     case 54 -> KeyMapping.click(RoaKeybinds.AIM_DOWN_SIGHTS.getKey());
                     case 90 -> mc.getConnection().sendCommand("rattlerfx off");
                     case 106 -> mc.getConnection().sendCommand("rattlerfx on");
+                    case 110 -> {
+                        mc.player.setYRot(132);
+                        mc.player.setXRot(-18);
+                    }
                     case 120 -> PeerRun.signal("rattlerReady", "yes");
                 }
             } else if (rattlerTicks == 14) PeerRun.signal("rattlerReady", "yes");
@@ -231,7 +242,7 @@ final class PeerClient {
                     require(capturedFlash, "Missing Rattler flash");
                     mc.options.framerateLimit().set(120);
                     worldTick = 1;
-                    mc.player.setXRot(-14);
+                    mc.player.setXRot(0);
                     mc.player.setYRot(50);
                     mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
                     return;
@@ -396,9 +407,11 @@ final class PeerClient {
         if (watching || worldTick > 0) {
             var mc = Minecraft.getInstance();
             if (mc.level == null) return;
-            if (PHOTON && !capturedTrail) {
+            if (PHOTON && observed == 3) {
                 for (var entity : mc.level.entitiesForRendering()) {
-                    if (entity instanceof BulletEntity bullet && bullet.tickCount >= 8) {
+                    if (entity instanceof BulletEntity bullet && bullet.tickCount > 0 && bullet.tickCount <= 6) {
+                        screenshot(PeerRun.ROLE + "-segment-" + bullet.tickCount);
+                        if (capturedTrail || bullet.tickCount < 2) continue;
                         require("roa:rattler".equals(String.valueOf(bullet.tracerItem())), "Missing source item on tracked tracer");
                         LogUtils.getLogger().info("Tracked trail at {} fps", mc.getFps());
                         screenshot(PeerRun.ROLE + "-trail");
@@ -453,6 +466,12 @@ final class PeerClient {
                         case 55 -> screenshot("photon-turn");
                         case 82 -> screenshot("photon-residual-aim");
                         case 115 -> screenshot("photon-expired");
+                    }
+                    for (var entity : Minecraft.getInstance().level.entitiesForRendering()) {
+                        if (entity instanceof BulletEntity bullet && (bullet.tickCount == 1 || bullet.tickCount == 2)) {
+                            String pose = rattlerTicks < 30 ? "hip" : rattlerTicks < 70 ? "aim" : "fire";
+                            screenshot("hand-trail-" + pose + "-" + bullet.tickCount);
+                        }
                     }
                     if (rattlerTicks == 16) screenshot("photon-hip");
                     if (rattlerTicks == 42) {
