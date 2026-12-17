@@ -2,8 +2,6 @@ package dev.ctrlneo.roa.photon;
 
 import com.lowdragmc.photon.client.fx.FX;
 import com.lowdragmc.photon.client.fx.FXHelper;
-import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleConfig;
-import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleEmitter;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.logging.LogUtils;
 import dev.ctrlneo.ctrlmotion.api.MarkerTimeline;
@@ -267,13 +265,7 @@ final class PhotonEffects implements FirstPersonEffects.Style {
                 followed = true;
                 return;
             }
-            var data = definition().getFxData();
-            if (data.objects().size() != 1 || !(data.objects().getFirst() instanceof ParticleEmitter template)
-                    || template.config.isLooping() || !data.timeline().isEmpty()
-                    || template.config.trails.isEnable() || template.config.subEmitters.isEnable()
-                    || template.config.getSimulationSpace() != ParticleConfig.Space.World) {
-                throw new IllegalStateException("Expected one non-looping world-space particle emitter");
-            }
+            var template = SocketBurst.template(definition().getFxData(), binding.fx());
             var burst = new SocketBurst(template, pose.position(), (world ? "world/" : "") + binding.fx().getPath(), rotation(pose), following);
             burst.play(Minecraft.getInstance().level);
             if (following) {

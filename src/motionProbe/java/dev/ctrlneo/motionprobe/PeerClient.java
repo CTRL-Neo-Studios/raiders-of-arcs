@@ -411,6 +411,7 @@ final class PeerClient {
 
     private static boolean capturedTrail;
     private static int captured;
+    private static int impactFrame;
 
     static void captureFrame() {
         if (watching || worldTick > 0) {
@@ -522,6 +523,16 @@ final class PeerClient {
             sawDetail |= !gun.getAnimationControllerContainer().getOrNull("fire_controller").stateMachine().isStopped();
         }
         if (finished || frame == captured || round != 0) return;
+        if (OWNER && PHOTON && frame >= 145 && frame < 195) {
+            if (impactFrame == 0 && !PeerRun.read("impactsSent").isEmpty()) impactFrame = frame;
+            if (impactFrame > 0) {
+                int age = frame - impactFrame;
+                if (age == 2 || age == 4 || age == 6 || age == 9 || age == 21) {
+                    screenshot("impact-" + age);
+                    captured = frame;
+                }
+            }
+        }
         String name = OWNER ? switch (frame) {
             case 36 -> "aim-front";
             case 39 -> "aim-right";
@@ -562,6 +573,25 @@ final class PeerClient {
                     if (PHOTON) connection.sendCommand("weaponfx trail");
                 }
                 case 122 -> connection.sendCommand("ctrlmotion sockets");
+                case 145 -> {
+                    if (PHOTON) {
+                        mc.gui.getChat().clearMessages(false);
+                        mc.player.setXRot(14);
+                        PeerRun.signal("impactWall", "yes");
+                    }
+                }
+                case 180 -> {
+                    if (PHOTON) mc.player.setXRot(0);
+                }
+                case 186 -> {
+                    if (PHOTON) {
+                        mc.options.particles().set(net.minecraft.client.ParticleStatus.MINIMAL);
+                        connection.sendCommand("weaponfx impact");
+                    }
+                }
+                case 190 -> {
+                    if (PHOTON) mc.options.particles().set(net.minecraft.client.ParticleStatus.ALL);
+                }
                 case 126 -> {
                     connection.sendCommand("ctrlmotion freeze");
                     frozenFrame = AnimationDebug.selected().frame().time().frame();

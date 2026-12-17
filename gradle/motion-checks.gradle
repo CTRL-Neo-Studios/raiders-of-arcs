@@ -40,6 +40,8 @@ def motionRun = { String name, String mode, List artifacts, String expected, Str
         systemProperty 'motionprobe.version', expected
         systemProperty 'motionprobe.mode', mode
         if (photonTest) systemProperty 'motionprobe.photon', 'true'
+        if (name == 'motionClient' && providers.gradleProperty('photonPrototype').isPresent())
+            systemProperty 'motionprobe.impactProjects', file('art/vfx/impact').absolutePath
         if (photonTest && providers.gradleProperty('photonCapture').isPresent())
             systemProperty 'motionprobe.capture', 'true'
         if (role) {
@@ -79,6 +81,20 @@ def motionRun = { String name, String mode, List artifacts, String expected, Str
                 throw new GradleException("Missing or invalid motion probe result for ${runName}")
             if (photonTest) {
                 def lines = log.get().asFile.readLines('UTF-8')
+                for (def contact : ['glass north', 'wood north', 'metal north', 'stone north', 'default north', 'soil down', 'stone up']) {
+                    def count = lines.count { it.contains("Impact ${contact} marks=") && it.contains('budget=48') }
+                    if (count != 1) throw new GradleException("${role} got ${count} confirmed contacts for ${contact}")
+                }
+                if (role == 'Owner') {
+                    // The crosshair preview is slightly above the block center and may create its own mark.
+                    if (!lines.any { it =~ /Impact metal north marks=[78] budget=0/ })
+                        throw new GradleException("Minimal particles should retain the impact mark")
+                    for (def cue : ['Impact decal limits verified',
+                                    'Photon drew impact/chips', 'Photon drew impact/shards', 'Photon drew impact/sparks',
+                                    'Photon drew impact/soil', 'Photon drew impact/dust', 'Photon drew impact/splinters']) {
+                        if (!lines.any { it.contains(cue) }) throw new GradleException("Missing ${cue}")
+                    }
+                }
                 // Two shared F5 bursts. The observer also sees the opening shot, the owner the distant shot.
                 // Three first-person launches, two F5 segments across a teleport and one local preview.
                 def trails = role == 'Owner' ? 6 : 5
@@ -131,12 +147,16 @@ def motionRun = { String name, String mode, List artifacts, String expected, Str
 
 def host = tasks.named('jar')
 if (providers.gradleProperty('photonPrototype').isPresent()) {
+    sourceSets.create('photonProbe') {
+        compileClasspath += sourceSets.photon.output + sourceSets.photon.compileClasspath
+    }
     def packaged = host.flatMap { it.archiveFile }
     host = tasks.register('photonProbeHost', Jar) {
         destinationDirectory = layout.buildDirectory.dir('motion-checks/fixtures')
         archiveFileName = 'roa-photon-probe.jar'
         from(zipTree(packaged))
         from(sourceSets.photon.output)
+        from(sourceSets.photonProbe.output)
     }
 }
 motionRun('motionClient', 'client', [host, probe], ctrlmotion_version)

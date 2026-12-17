@@ -110,6 +110,8 @@ For Kettle, open the [steam projects](art/vfx/kettle) and [effect bindings](src/
 
 Use `/weaponfx trail` while holding either item to preview its trail. The [projectile trail guide](plans/first-person-effects.md#projectile-trails) covers the Photon curves, export and per-item binding.
 
+Look at a block within reach and run `/weaponfx impact` to preview its particles and cooling decal locally. Kettle and Rattler share a [material table](src/photon/resources/assets/roa/impact_profiles/standard.json). Open the [impact projects](art/vfx/impact) in Photon to edit sparks, chips, dust, splinters, soil or shards. The [impact guide](plans/first-person-effects.md#block-impacts-and-cooling-decals) covers material matching, glow timing, export and client settings.
+
 Both items show the Photon flash and smoke burst in both F5 views and for nearby players using the prototype. Set `"visibility": ["first_person", "third_person"]` on a fire binding to opt in. Omitting the field keeps it first-person-only. [World playback and limits](plans/first-person-effects.md#third-person-and-multiplayer-effects) explains how the two views share an event.
 
 Kettle and Rattler bind the `action_start` marker on their fire layer to the `muzzle` socket. Move the empty `roa_muzzle` group in Blockbench to change the effect origin. Export the geometry after moving a group. Change the marker time or selected socket in **Sockets & markers**, then export the rig profile.

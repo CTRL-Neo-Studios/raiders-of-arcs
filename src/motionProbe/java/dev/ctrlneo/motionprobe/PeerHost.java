@@ -9,6 +9,9 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import dev.ctrlneo.roa.foundation.network.packets.ShotMotionPacket;
 import mod.azure.azurelib.common.animation.cache.AzItemIdentity;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
@@ -37,6 +40,7 @@ final class PeerHost {
     private boolean sentRattler;
     private int worldShots, handTrails;
     private boolean distant, returned;
+    private boolean impactsStarted;
 
     PeerHost(GameTestHelper test) {
         this.test = test;
@@ -95,6 +99,38 @@ final class PeerHost {
 
     private final long[] completionTicks = new long[2];
 
+    private void impactWall() {
+        var wall = java.util.List.of(Blocks.GLASS, Blocks.OAK_PLANKS, Blocks.IRON_BLOCK, Blocks.STONE, Blocks.WHITE_WOOL);
+        for (int i = 0; i < wall.size(); i++)
+            test.getLevel().setBlockAndUpdate(origin.offset(i - 2, 1, 0), wall.get(i).defaultBlockState());
+        test.getLevel().setBlockAndUpdate(origin.offset(0, 3, 0), Blocks.DIRT.defaultBlockState());
+        // Give both clients the block updates before sending the contact events.
+        test.runAfterDelay(7, () -> {
+            for (int i = -2; i <= 2; i++) impact(origin.offset(i, 1, 0), Direction.NORTH);
+            impact(origin.offset(0, 3, 0), Direction.DOWN);
+            impact(origin.offset(0, -1, 0), Direction.UP);
+            PeerRun.signal("impactsSent", "yes");
+        });
+        test.runAfterDelay(58, () -> {
+            for (int i = -2; i <= 2; i++) test.getLevel().removeBlock(origin.offset(i, 1, 0), false);
+            test.getLevel().removeBlock(origin.offset(0, 3, 0), false);
+        });
+    }
+
+    private void impact(BlockPos pos, Direction face) {
+        var normal = Vec3.atLowerCornerOf(face.getNormal());
+        var visual = new BulletEntity(test.getLevel(), owner, 0, 8, 0, false) {
+            @Override protected void onHitBlock(BlockHitResult hit) {
+                super.onHitBlock(hit);
+                super.onHitBlock(hit); // Duplicate delivery must not double the burst.
+            }
+        };
+        visual.setTracerItem(BuiltInRegistries.ITEM.getKey(RoaItems.KETTLE.get()));
+        visual.setPos(pos.getCenter().add(normal.scale(.85)));
+        visual.setDeltaMovement(normal.scale(-.6));
+        test.getLevel().addFreshEntity(visual);
+    }
+
     private void tick() {
         // GameTestServer normally sprints through ticks. Match the real clients'
         // 20 Hz clock, without accumulating catch-up work after a slow frame.
@@ -130,6 +166,10 @@ final class PeerHost {
             }
         }
         if (owner != null) {
+            if (!impactsStarted && !PeerRun.read("impactWall").isEmpty()) {
+                impactsStarted = true;
+                impactWall();
+            }
             var stack = owner.getMainHandItem();
             // Exercise the real payload without a gameplay action or changing inventory.
             if (!sentMotion && !PeerRun.read("effectsReady").isEmpty()) {

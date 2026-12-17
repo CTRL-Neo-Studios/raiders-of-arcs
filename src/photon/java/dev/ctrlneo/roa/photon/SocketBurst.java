@@ -17,6 +17,7 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 
@@ -67,6 +68,15 @@ final class SocketBurst extends ParticleEmitter {
                 }
             }
         };
+    }
+
+    static ParticleEmitter template(FXData data, ResourceLocation id) {
+        if (data.objects().size() != 1 || !(data.objects().getFirst() instanceof ParticleEmitter template)
+                || template.config.isLooping() || !data.timeline().isEmpty()
+                || template.config.trails.isEnable() || template.config.subEmitters.isEnable()
+                || template.config.getSimulationSpace() != ParticleConfig.Space.World)
+            throw new IllegalStateException("Expected one non-looping world-space particle emitter for " + id);
+        return template;
     }
 
     void play(ClientLevel level) {

@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "decals": {
+    "scorch": {
+      "texture": "roa:textures/fx/impact/scorch.png",
+      "glow": "roa:textures/fx/impact/heat.png",
+      "hot": "#fff59a", "ember": "#ff5306",
+      "size": 0.3, "cool_ticks": 9, "lifetime_ticks": 200, "fade_ticks": 30
+    },
+    "metal": {
+      "texture": "roa:textures/fx/impact/scorch.png",
+      "glow": "roa:textures/fx/impact/heat.png",
+      "hot": "#fffac1", "ember": "#ff6508",
+      "size": 0.27, "cool_ticks": 13, "lifetime_ticks": 260, "fade_ticks": 40
+    },
+    "chip": {
+      "texture": "roa:textures/fx/impact/scorch.png",
+      "size": 0.22, "lifetime_ticks": 110, "fade_ticks": 25
+    },
+    "fracture": {
+      "texture": "roa:textures/fx/impact/fracture.png",
+      "size": 0.38, "lifetime_ticks": 180, "fade_ticks": 32
+    }
+  },
+  "materials": {
+    "glass": {
+      "match": ["#c:glass_blocks", "#c:glass_panes", "minecraft:glass", "minecraft:ice", "minecraft:packed_ice"],
+      "fx": ["roa:impact/shards"], "decal": "fracture"
+    },
+    "metal": {
+      "match": ["#c:storage_blocks/iron", "#c:storage_blocks/gold", "#c:storage_blocks/copper", "#minecraft:anvil", "#minecraft:rails", "minecraft:iron_block", "minecraft:iron_door", "minecraft:iron_trapdoor", "minecraft:iron_bars", "minecraft:chain", "minecraft:hopper", "minecraft:cauldron", "minecraft:netherite_block", "minecraft:heavy_core"],
+      "fx": ["roa:impact/sparks"], "decal": "metal"
+    },
+    "wood": {
+      "match": ["#minecraft:planks", "#minecraft:logs", "#minecraft:wooden_doors", "#minecraft:wooden_slabs", "#minecraft:wooden_stairs", "#minecraft:wooden_fences", "#minecraft:wooden_trapdoors"],
+      "fx": ["roa:impact/splinters"], "decal": "scorch"
+    },
+    "soil": {
+      "match": ["#minecraft:dirt", "#minecraft:sand", "minecraft:gravel", "minecraft:mud", "minecraft:clay"],
+      "fx": ["roa:impact/soil"], "decal": "chip"
+    },
+    "stone": {
+      "match": ["#minecraft:base_stone_overworld", "#minecraft:base_stone_nether", "#c:cobblestones", "#minecraft:stone_bricks", "minecraft:bricks", "minecraft:stone_slab", "minecraft:smooth_stone"],
+      "fx": ["roa:impact/chips", "roa:impact/dust"], "decal": "scorch"
+    },
+    "default": {
+      "fx": ["roa:impact/dust"], "decal": "scorch"
+    }
+  }
+}

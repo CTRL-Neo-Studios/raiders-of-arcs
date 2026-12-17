@@ -108,6 +108,37 @@ The item ID travels with each tracked tracer and survives slot changes. Minecraf
 
 [ProjectileTrails](../src/photon/java/dev/ctrlneo/roa/photon/ProjectileTrails.java) allows up to 64 ribbons on All or 24 on Decreased, including the preview. Minimal, `/weaponfx off`, missing or unsupported definitions, no binding and excess trails use the original particle path. A position jump over 16 blocks starts fresh. Entity removal, world unload and resource reload clear the relevant history.
 
+### Block impacts and cooling decals
+
+With the prototype enabled, hold Kettle or Rattler, look at a nearby block and run `/weaponfx impact`. This local preview reads the block under the crosshair and lists the material and effect IDs in chat. It leaves the block intact. Compare iron, oak planks, stone, glass, dirt and white wool. Wool uses the default.
+
+**Edit a material in Photon**
+
+1. In creative single-player, open `/photon_editor`. Start with [sparks.fxproj](../art/vfx/impact/sparks.fxproj) for metal or one of the other [impact projects](../art/vfx/impact).
+2. Adjust burst count, cone angle, speed, gravity, size, color, UV animation and texture. Local +Y points away from the surface. Each definition supports one non-looping world-space particle emitter. Use the material's `fx` list for up to four simultaneous emitters, as stone does with dust and chips. World lighting applies to all debris.
+3. Save the project and use **File → Export → Export FX (Definition Only)** to update the matching file in [fx/impact](../src/photon/resources/assets/roa/fx/impact). For example, `roa:impact/sparks` resolves to `assets/roa/fx/impact/sparks.fx`.
+4. Run `./gradlew.bat -PphotonPrototype processPhotonResources` from the repository root, press F3+T and repeat the preview.
+
+**Assign materials and marks**
+
+The item's `weapon_fx` file selects `"impacts": "roa:standard"`. Copy the [standard table](../src/photon/resources/assets/roa/impact_profiles/standard.json) to `assets/<namespace>/impact_profiles/<name>.json` and change that ID for an independent set. Material rules run in file order. The first matching block ID or `#namespace:tag` wins, then the required `default` handles the rest. For example, put this entry before the general wood rule to give birch a separate effect.
+
+```json
+"birch": {
+  "match": ["minecraft:birch_planks", "#minecraft:birch_logs"],
+  "fx": ["roa:impact/splinters", "roa:impact/dust"],
+  "decal": "chip"
+}
+```
+
+Omit `fx` for a mark alone, omit `decal` for particles alone, or omit both to suppress a material. The decal name refers to the same table's `decals` section. Its `texture` is the world-lit surface mark. Its optional `glow` is a separate full-bright mask tinted from `hot` to `ember`. The glow fades completely by `cool_ticks` and then stops drawing. It does not illuminate nearby blocks. Set `cool_ticks` to zero to disable the glow. `size` is in blocks. `lifetime_ticks` includes the final `fade_ticks`. There are 20 ticks per second. The [pixel masks and particle sheets](../src/photon/resources/assets/roa/textures/fx/impact) are ordinary PNGs.
+
+**Multiplayer and limits**
+
+Use the prototype on both the server and client for confirmed impacts. The server sends one optional notification per block contact to supporting players within 48 blocks, including the source item, projectile ID, block state, face and local hit offset. Each client filters duplicate events, checks the loaded block and picks its own effects. No continuous synchronization is needed.
+
+In `roa-client.toml`, `impactParticles` and `impactDecals` are independent. All, Decreased and Minimal particles allow 48, 16 and 0 simultaneous impact emitters respectively. The oldest marks are evicted at 24 per chunk or 192 total. Marks are clipped to the struck collision box and removed on expiry, block state change, chunk unload, world exit, resource reload or `/weaponfx off`.
+
 ### Preview commands
 
 Hold a configured item in first person with the HUD visible. Run `/weaponfx` to list bindings and errors. Use `/weaponfx preview <name>` with tab completion to play an individual effect locally. Following previews skip the release delay. On Rattler the names are `flash`, `burst`, `cartridge`, `eject_smoke` and `residual`. Use `/weaponfx off` and `/weaponfx on` to compare with the default presentation. The original `/rattlerfx` commands remain available.
@@ -141,7 +172,7 @@ Add `-PphotonCapture` to the peer check to capture the Rattler sequence at night
 
 ## Remaining effects
 
-Kettle and Rattler have first-person effects, world effects and projectile trails in the Photon prototype. Impact effects and decals are next, followed by the production decision. After the production decision, continue with [animator authoring](animator-authoring.md). [CtrlMotion distribution](animation-library.md) is a separate release track.
+Kettle and Rattler have first-person effects, world effects, projectile trails and material impacts in the Photon prototype. The production decision is next. After that, continue with [animator authoring](animator-authoring.md). [CtrlMotion distribution](animation-library.md) is a separate release track.
 
 ### 1. Third-person and multiplayer effects — implemented in the prototype
 
@@ -151,17 +182,30 @@ See [world playback](#third-person-and-multiplayer-effects) for the profile form
 
 See [projectile trails](#projectile-trails) for authoring and limits. The peer harness checks a local preview, projected tail alignment against the hand socket at different camera rotations, including ADS, and held model launches in both views. A teleport splits the test path. Both clients must draw and release each segment. The probe samples intermediate frames to check that the head follows the segment without accumulating render-frame history. Compare `hand-trail-hip-*.png`, `hand-trail-aim-*.png`, `hand-trail-fire-*.png` and consecutive `Observer-segment-*.png` frames in the peer capture directory.
 
-### 3. Impact effects and decals
+### 3. Impact effects and decals — implemented in the prototype
 
-Map confirmed block impacts to material-specific particle effects with a default fallback. First check which clients receive position and face information. If needed, send one compact impact notification to nearby clients. Render a small quad aligned to the face with a slight offset to avoid flicker. Keep particles and decals independently configurable.
+See [block impacts and cooling decals](#block-impacts-and-cooling-decals) for authoring. The Photon peer test sends duplicate contacts to a material wall, floor and ceiling. Compare `impact-4.png`, `impact-6.png` and `impact-21.png` in the peer capture directory. Use `./gradlew.bat -PphotonPrototype runMotionClient` to compare the editor projects with the loaded definitions.
 
 **Acceptance check.** Compare two materials and an unmapped block. Check floors, walls and ceilings, duplicate delivery and particle quality settings. Fade and evict decals on expiry, block replacement, chunk unload or budget pressure. Measure per-chunk and total client limits during repeated impacts.
 
 ### 4. Photon production integration
 
-Decide whether Photon should be required, optional or remain a development prototype. Compare installation cost, supported editor features, frame time and compatibility with a dedicated server. Keep Photon dependencies outside CtrlMotion. Record the decision before changing packaging.
+**Proposed dependency policy.** Ship one RoA jar with optional Photon support. Include Photon in the recommended pack and authoring setup. Let a server or pack choose the installation for the entire multiplayer group. Keep CtrlMotion independent of Photon, LDLib2 and RoA. Packaging still uses the prototype flag until the production change lands.
 
-If adopted, check visual parity for Kettle and Rattler before removing redundant prototype code. Retain the built-in path wherever the chosen dependency policy needs it.
+| Installation | Expected behavior |
+| --- | --- |
+| RoA without Photon | Built-in effects, normal gameplay and CtrlMotion animation. No Photon editor or Photon-specific visuals. |
+| RoA with Photon and LDLib2 on both sides | Automatically enable the adapter, editable effects, trails and cooling decals. Each player can lower quality or select built-in visuals locally. |
+| Photon on only one side | Unsupported. Check the connection failure during release testing and document the matching installation requirement. |
+
+The pinned Photon 2.2.13 build [registers its own payloads](https://github.com/Low-Drag-MC/Photon/blob/1.21/src/main/java/com/lowdragmc/photon/PhotonNetworking.java) without calling [`PayloadRegistrar.optional()`](https://aldak.netlify.app/javadoc/1.21.1-21.1.x/net/neoforged/neoforge/network/registration/payloadregistrar). RoA's optional impact channel cannot make those messages optional. A client can turn the visuals off while keeping the pack installed.
+
+**Packaging proposal**
+
+- Include RoA's integration code and exported runtime assets in the main jar. Keep editor projects in `art/vfx`. Load the adapter only after checking that the supported dependencies are present. Isolate client renderer registration from dedicated server networking.
+- Keep the [Photon and LDLib2 downloads](https://github.com/Low-Drag-MC/Photon) external. The tested pair is Photon 2.2.13 with LDLib2 2.2.51, about 16.4 MiB combined. Photon already contains KilaGraph. Pin this pair for the reference pack and expand the support range after testing.
+- Keep the existing fallback and add a persistent local preference alongside `/weaponfx off`. Maintain a single gameplay and animation path. Do not require a second full set of authored particle effects for the fallback.
+- Compare median and 95th-percentile frame times for the same recorded scene with built-in and Photon effects, including cold startup, sustained bursts and the decal budget. Existing visual checks establish behavior only. Record measurements before choosing release defaults for quality.
 
 **Acceptance check.** Test packaged clients and a dedicated server, including every supported dependency combination. Verify both weapons, F3+T, missing resources and the documented fallback. Repeat the owner and observer checks under load.
 

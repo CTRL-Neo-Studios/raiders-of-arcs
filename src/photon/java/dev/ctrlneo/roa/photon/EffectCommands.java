@@ -27,6 +27,7 @@ public final class EffectCommands {
         var root = Commands.literal("weaponfx")
                 .executes(ctx -> status())
                 .then(Commands.literal("trail").executes(ctx -> previewTrail()))
+                .then(Commands.literal("impact").executes(ctx -> message(ImpactEffects.preview())))
                 .then(Commands.literal("on").executes(ctx -> toggle(true)))
                 .then(Commands.literal("off").executes(ctx -> toggle(false)))
                 .then(Commands.literal("preview").then(Commands.argument("binding", StringArgumentType.word())
@@ -61,7 +62,10 @@ public final class EffectCommands {
 
     private static int toggle(boolean enabled) {
         PhotonEffects.enabled = enabled;
-        if (!enabled) ProjectileTrails.clear();
+        if (!enabled) {
+            ProjectileTrails.clear();
+            ImpactEffects.clear();
+        }
         return status();
     }
 
@@ -78,11 +82,13 @@ public final class EffectCommands {
     }
 
     private static int status() {
+        var impact = ImpactEffects.heldProfile();
+        if (impact != null) message("Impacts → " + impact + " • /weaponfx impact");
         var trail = heldTrail();
         if (trail != null) message("Projectile → " + trail + " • /weaponfx trail");
         var effects = current();
         if (effects == null || !(effects.style() instanceof PhotonEffects style))
-            return trail != null ? 1 : message("No profile active. Hold a configured item in first person with the HUD visible.");
+            return trail != null || impact != null ? 1 : message("No profile active. Hold a configured item in first person with the HUD visible.");
         message(style.item + " • " + (PhotonEffects.enabled ? "Photon" : "default"));
         for (var track : style.tracks) {
             var b = track.binding;

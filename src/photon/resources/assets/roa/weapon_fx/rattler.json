@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "impacts": "roa:standard",
   "tracer": "roa:rattler/tracer",
   "tracer_socket": "muzzle",
   "effects": {

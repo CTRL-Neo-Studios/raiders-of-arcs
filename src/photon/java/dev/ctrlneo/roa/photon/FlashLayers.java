@@ -43,8 +43,8 @@ public final class FlashLayers {
     }
     private record Layer(ParticleEmitter emitter, TileParticleRenderer renderer, RenderType pass) {}
 
-    private static RenderType unlit(ResourceLocation sprite) {
-        return RenderType.create("roa_photon_flame", DefaultVertexFormat.POSITION_TEX_COLOR,
+    static RenderType unlit(ResourceLocation sprite) {
+        return RenderType.create("roa_photon_additive", DefaultVertexFormat.POSITION_TEX_COLOR,
                 VertexFormat.Mode.QUADS, 256, RenderType.CompositeState.builder()
                         .setShaderState(new RenderStateShard.ShaderStateShard(GameRenderer::getPositionTexColorShader))
                         .setTextureState(new RenderStateShard.TextureStateShard(sprite, false, false))

@@ -33,7 +33,7 @@ import java.util.Set;
 public final class EffectProfiles {
     private static final FileToIdConverter FILES = FileToIdConverter.json("weapon_fx");
     // Omitted effects retain the default marker style. An explicit empty object silences it.
-    private record Profile(List<Binding> effects, ResourceLocation tracer, String tracerSocket) {}
+    private record Profile(List<Binding> effects, ResourceLocation tracer, String tracerSocket, ResourceLocation impacts) {}
     private static Map<ResourceLocation, Profile> profiles = Map.of();
 
     enum Visibility { FIRST_PERSON, THIRD_PERSON }
@@ -64,6 +64,11 @@ public final class EffectProfiles {
     static ResourceLocation tracer(ResourceLocation item) {
         var profile = item == null ? null : profiles.get(item);
         return profile == null ? null : profile.tracer;
+    }
+
+    static ResourceLocation impacts(ResourceLocation item) {
+        var profile = profiles.get(item);
+        return profile == null ? null : profile.impacts;
     }
 
     static String tracerSocket(ResourceLocation item) {
@@ -98,6 +103,8 @@ public final class EffectProfiles {
             for (var binding : bindings) definitions.add(binding.fx);
             if (bindings.stream().anyMatch(b -> b.visibility.contains(Visibility.THIRD_PERSON))) visible.put(item, bindings);
         });
+        ImpactProfiles.reload(resources, definitions);
+        ImpactEffects.clear();
         FXHelper.preload(definitions);
         world = Map.copyOf(visible);
         WorldEffects.clear();
@@ -108,13 +115,14 @@ public final class EffectProfiles {
             "direction", "roll", "release_delay_ticks", "follow_ticks", "visibility", "exposure_color");
 
     private static Profile parse(JsonObject root) {
-        if (!Set.of("version", "effects", "tracer", "tracer_socket").containsAll(root.keySet())
-                || GsonHelper.getAsInt(root, "version") != 1 || !(root.has("effects") || root.has("tracer")))
-            throw new IllegalArgumentException("Expected version 1 and effects or tracer");
+        if (!Set.of("version", "effects", "tracer", "tracer_socket", "impacts").containsAll(root.keySet())
+                || GsonHelper.getAsInt(root, "version") != 1 || !(root.has("effects") || root.has("tracer") || root.has("impacts")))
+            throw new IllegalArgumentException("Expected version 1 and effects, tracer or impacts");
+        var impacts = root.has("impacts") ? ResourceLocation.parse(required(root, "impacts")) : null;
         var tracer = root.has("tracer") ? ResourceLocation.parse(required(root, "tracer")) : null;
         if (tracer == null && root.has("tracer_socket")) throw new IllegalArgumentException("tracer_socket requires tracer");
         String socket = root.has("tracer_socket") ? required(root, "tracer_socket") : "muzzle";
-        if (!root.has("effects")) return new Profile(null, tracer, socket);
+        if (!root.has("effects")) return new Profile(null, tracer, socket, impacts);
         var bindings = new ArrayList<Binding>();
         for (var entry : GsonHelper.getAsJsonObject(root, "effects").entrySet()) {
             String name = entry.getKey();
@@ -158,7 +166,7 @@ public final class EffectProfiles {
                 throw new IllegalArgumentException("Invalid binding " + name, bad);
             }
         }
-        return new Profile(List.copyOf(bindings), tracer, socket);
+        return new Profile(List.copyOf(bindings), tracer, socket, impacts);
     }
 
     private static Set<Visibility> visibility(JsonObject data) {

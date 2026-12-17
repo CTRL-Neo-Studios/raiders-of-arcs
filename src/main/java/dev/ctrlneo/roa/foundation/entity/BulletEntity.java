@@ -21,6 +21,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.NotNull;
 import org.joml.Vector3f;
 
+import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
 
 public class BulletEntity extends Projectile {
@@ -47,6 +48,12 @@ public class BulletEntity extends Projectile {
 
     // Optional client visual. Returning false keeps the built-in particle for this tick.
     private static BiPredicate<BulletEntity, Vec3> tracerRenderer = (bullet, start) -> false;
+    private static BiConsumer<BulletEntity, BlockHitResult> blockImpact =
+            (bullet, hit) -> bullet.spawnImpactParticles(hit.getLocation());
+
+    public static void setBlockImpactEffect(BiConsumer<BulletEntity, BlockHitResult> effect) {
+        blockImpact = effect;
+    }
 
     public static void setTracerRenderer(BiPredicate<BulletEntity, Vec3> renderer) {
         tracerRenderer = renderer;
@@ -190,7 +197,7 @@ public class BulletEntity extends Projectile {
     @Override
     protected void onHitBlock(BlockHitResult result) {
         if (!this.level().isClientSide) {
-            spawnImpactParticles(result.getLocation());
+            blockImpact.accept(this, result);
             this.discard();
         }
     }

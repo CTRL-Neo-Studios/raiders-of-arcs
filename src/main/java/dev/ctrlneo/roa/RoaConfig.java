@@ -16,6 +16,8 @@ public class RoaConfig {
         public final ModConfigSpec.DoubleValue flashStrength;
         public final ModConfigSpec.BooleanValue firstPersonSmoke;
         public final ModConfigSpec.BooleanValue firstPersonShells;
+        public final ModConfigSpec.BooleanValue impactParticles;
+        public final ModConfigSpec.BooleanValue impactDecals;
 
         public final ModConfigSpec.DoubleValue aimBlendScale;
         public final ModConfigSpec.DoubleValue sprintBlendSeconds;
@@ -48,6 +50,10 @@ public class RoaConfig {
                     .define("firstPersonSmoke", true);
             firstPersonShells = builder.comment("Spinning shells from local animation cues. Minimal particles also disables them.")
                     .define("firstPersonShells", true);
+            impactParticles = builder.comment("Material particles on block impacts. Minimal particles disables these.")
+                    .define("impactParticles", true);
+            impactDecals = builder.comment("Temporary surface marks on block impacts, including their initial glow.")
+                    .define("impactDecals", true);
 
             toggleAds = builder
                     .comment("If true, ADS is toggled on/off with right-click.",
