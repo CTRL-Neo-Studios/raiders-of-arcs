@@ -26,16 +26,21 @@ import static com.mojang.brigadier.arguments.IntegerArgumentType.integer;
 @EventBusSubscriber(modid = Roa.MODID, value = Dist.CLIENT)
 public final class AnimationDebug {
     private static final MotionDiagnostics<GunPlayback.Pose> history = new MotionDiagnostics<>(240);
-    private static boolean enabled, sockets;
+    private static boolean enabled;
+    private static String page = "layers";
 
     private AnimationDebug() {}
 
-    static void capture(MotionFrame<GunPlayback.Pose> frame, GunAzItemAnimator animator, ItemStack stack) {
-        if (enabled && !history.frozen()) history.capture(animator.profile(), frame, animator.inspect(stack));
+    static void capture(MotionFrame<GunPlayback.Pose> frame, GunAzItemAnimator animator, ItemStack stack, GunPlayback playback) {
+        if (!enabled || history.frozen()) return;
+        var blends = new ArrayList<MotionDiagnostics.Blend>(6);
+        playback.inspect(blends);
+        animator.inspectFades(blends);
+        history.capture(animator.profile(), frame, animator.inspect(stack), blends);
     }
 
     static void reset() { history.clear(); }
-    static void disable() { enabled = sockets = false; reset(); }
+    static void disable() { enabled = false; page = "layers"; reset(); }
 
     public static MotionDiagnostics.Snapshot<GunPlayback.Pose> selected() { return history.selected(); }
 
@@ -46,10 +51,10 @@ public final class AnimationDebug {
             else enabled = true;
             return 1;
         });
-        for (String page : List.of("layers", "sockets")) {
-            root.then(Commands.literal(page).executes(ctx -> {
+        for (String name : List.of("layers", "sockets", "transitions")) {
+            root.then(Commands.literal(name).executes(ctx -> {
                 enabled = true;
-                sockets = page.equals("sockets");
+                page = name;
                 return 1;
             }));
         }
@@ -98,6 +103,15 @@ public final class AnimationDebug {
         if (error != null) out.add("! Using previous profile • " + error);
         out.add(format("Frame %d   Tick %.2f   FOV ×%.3f", frame.time().frame(), frame.time().now(), frame.fovScale()));
         out.add(format("Aim %.0f%%   Sprint %.0f%%   Reload %.0f%%", pose.aim()*100, pose.sprint()*100, pose.reload()*100));
+        if (page.equals("transitions") || dump) {
+            out.add("Transitions   /   seconds and curve (source)");
+            for (var blend : sample.blends()) {
+                out.add(format("%s.%s   %.3f (%s)   %s (%s)", blend.role(), blend.entering() ? "enter" : "exit",
+                        blend.seconds(), blend.secondsSource(), blend.curve().name().toLowerCase(Locale.ROOT),
+                        blend.curveSource()));
+            }
+            if (!dump) return out;
+        }
         out.add(format("Camera P/Y/R   %+.2f  %+.2f  %+.2f", camera.pitch(), camera.yaw(), camera.roll()));
         out.add(format("Kick  item %.2f %.2f  view %.2f %.2f", kick.itemPitch(), kick.itemYaw(),
                 kick.cameraPitch(), kick.cameraYaw()));
@@ -110,7 +124,7 @@ public final class AnimationDebug {
                         + (marker.socket() == null ? "" : " @ " + marker.socket()));
             }
         }
-        if (!sockets || dump) {
+        if (page.equals("layers") || dump) {
             out.add("Layers   /   weight and local seconds");
             for (var layer : sample.layers()) {
                 String prefix = layer.state().equals("missing") ? "! " : "";
@@ -122,7 +136,7 @@ public final class AnimationDebug {
                 if (dump) out.add("  mask " + sample.profile().layer(layer.role()).mask());
             }
         }
-        if (sockets || dump) {
+        if (page.equals("sockets") || dump) {
             out.add("Sockets   /   model pixels X Y Z");
             for (var name : rig.sockets().keySet().stream().sorted().toList()) {
                 var socket = frame.sockets().get(name);
@@ -146,7 +160,7 @@ public final class AnimationDebug {
         var gui = event.getGuiGraphics();
         var font = mc.font;
         var rows = lines(false);
-        int width = Math.min(gui.guiWidth() / 2 - 16, rows.stream().mapToInt(font::width).max().orElse(0));
+        int width = Math.min(gui.guiWidth() / (page.equals("transitions") ? 1 : 2) - 16, rows.stream().mapToInt(font::width).max().orElse(0));
         int limit = Math.min(rows.size(), (gui.guiHeight() - 30) / 10);
         gui.fill(4, 4, width + 14, 12 + limit * 10, 0xc0141b25);
         gui.fill(4, 4, 6, 12 + limit * 10, history.frozen() ? 0xfff6bb56 : 0xff55dbca);

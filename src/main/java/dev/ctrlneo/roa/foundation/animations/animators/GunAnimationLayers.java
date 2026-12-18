@@ -6,7 +6,7 @@ import dev.ctrlneo.ctrlmotion.api.MotionDiagnostics;
 import dev.ctrlneo.ctrlmotion.api.RigProfile;
 import dev.ctrlneo.ctrlmotion.api.client.AnimationLayer;
 import dev.ctrlneo.roa.foundation.animations.controller.GunAnimatorController;
-import dev.ctrlneo.roa.foundation.client.RoaRigProfiles;
+import dev.ctrlneo.roa.foundation.client.GunBlend;
 import dev.ctrlneo.roa.foundation.data.components.GunReloadComponent;
 import dev.ctrlneo.roa.foundation.data.components.GunStateComponent;
 import dev.ctrlneo.roa.foundation.data.structures.ReloadType;
@@ -25,6 +25,7 @@ final class GunAnimationLayers<T> {
     private final AnimationLayer<T> idle, sprint, aim, draw, fire, action;
     private final String idleClip, sprintClip, aimClip, drawClip, fireClip, reloadClip;
     private final RigProfile.Transition fade;
+    private final GunBlend actionFade = new GunBlend("action", "client", RigProfile.Curve.SMOOTHSTEP, 0);
 
     private long lastStart;
     private boolean lastActive;
@@ -54,18 +55,19 @@ final class GunAnimationLayers<T> {
         drawClip = profile.layer("draw").clip();
         fireClip = profile.layer("fire").clip();
         reloadClip = profile.layer("reload").clip();
-        fade = profile.transitions().getOrDefault("action", RoaRigProfiles.FADE);
+        fade = profile.transitions().getOrDefault("action", RigProfile.Transition.INHERIT);
     }
 
-    private double fade(double ticks, double duration) {
-        return duration <= 0 ? 1 : fade.apply(ticks / duration);
+    void inspectFades(List<MotionDiagnostics.Blend> out) {
+        actionFade.inspect(out);
     }
 
     void pose(T stack, float sprintWeight, float aimWeight, double fadeTicks) {
+        actionFade.configure(fade, fadeTicks / 20, 1);
         idle.loop(stack, idleClip, 1);
         sprint.loop(stack, sprintClip, sprintWeight);
         aim.loop(stack, aimClip, aimWeight);
-        draw.weight((1 - aimWeight) * (1 - sprintWeight) * draw.fadeOut(fadeTicks, fade));
+        draw.weight((1 - aimWeight) * (1 - sprintWeight) * draw.fadeOut(actionFade.seconds(false) * 20, actionFade.curve(false)));
     }
 
     List<MotionDiagnostics.Layer> inspect(T stack, RigProfile profile) {
@@ -96,6 +98,9 @@ final class GunAnimationLayers<T> {
 
     void reload(T stack, GunAnimatorController profile, GunStateComponent state, GunReloadComponent config,
                 double now, double fadeTicks) {
+        actionFade.configure(fade, fadeTicks / 20, 1);
+        double entryTicks = actionFade.seconds(true) * 20;
+        double exitTicks = actionFade.seconds(false) * 20;
         long start = state.reloadStartTime();
         boolean active = state.isReloading();
         int rounds = state.currentSequenceRounds();
@@ -130,10 +135,10 @@ final class GunAnimationLayers<T> {
 
         if (active) {
             poseAge = Math.max(0, age);
-            poseWeight = fade(age + GunReloadComponent.LEAD_IN_TICKS, fadeTicks);
+            poseWeight = entryTicks == 0 ? 1 : actionFade.curve(true).apply((age + GunReloadComponent.LEAD_IN_TICKS) / entryTicks);
             action.sampleAt(stack, mainClip, clipStart, poseAge, duration, poseWeight);
-        } else if (start != 0 && fadeTicks > 0 && age >= -GunReloadComponent.LEAD_IN_TICKS && age < fadeTicks) {
-            double remaining = fade(fadeTicks - age, fadeTicks);
+        } else if (start != 0 && exitTicks > 0 && age >= -GunReloadComponent.LEAD_IN_TICKS && age < exitTicks) {
+            double remaining = actionFade.curve(false).apply(1 - age / exitTicks);
             action.sampleAt(stack, mainClip, clipStart, poseAge, duration, poseWeight * remaining);
         } else {
             action.stop();

@@ -75,6 +75,10 @@ public class GunAzItemAnimator extends AzItemAnimator {
         return layers == null ? List.of() : layers.inspect(stack, profile);
     }
 
+    public void inspectFades(List<MotionDiagnostics.Blend> out) {
+        if (layers != null) layers.inspectFades(out);
+    }
+
     public Map<String, SocketTransform> sockets() {
         return AnimatedSockets.sample(context().boneCache().getBakedModel(), rig);
     }
@@ -110,8 +114,7 @@ public class GunAzItemAnimator extends AzItemAnimator {
         var main = GunAnimationStateManager.mainView(stack, view);
         float sprintWeight = main == null ? 0 : main.state().sprintWeight(partialTick);
         float aimWeight = main == null ? 0 : main.state().aimWeight(partialTick);
-        double fadeTicks = profile.transitions().getOrDefault("action", RoaRigProfiles.FADE)
-                .duration(RoaConfig.CLIENT.actionBlendSeconds.get()) * 20;
+        double fadeTicks = RoaConfig.CLIENT.actionBlendSeconds.get() * 20;
         layers.pose(stack, sprintWeight, aimWeight, fadeTicks);
         var state = stack.get(RoaDataComponents.GUN_STATE.get());
         var config = stack.get(RoaDataComponents.GUN_RELOAD.get());

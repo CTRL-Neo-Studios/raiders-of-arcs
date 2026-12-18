@@ -53,14 +53,49 @@ public record RigProfile(RigDefinition rig, List<Layer> layers, Map<String, Tran
         }
     }
 
-    public enum Curve { LINEAR, SMOOTHSTEP }
+    public enum Curve {
+        LINEAR, SMOOTHSTEP;
 
-    /** An omitted duration inherits the host's settings. */
-    public record Transition(Double seconds, Curve curve) {
-        public Transition {
-            if (seconds != null && (!Double.isFinite(seconds) || seconds < 0 || seconds > 60))
-                throw new IllegalArgumentException("Transition seconds must be within 0..60");
-            Objects.requireNonNull(curve);
+        public double apply(double progress) {
+            double t = Math.clamp(progress, 0, 1);
+            return this == LINEAR ? t : t * t * (3 - 2 * t);
+        }
+    }
+
+    private static void validateSeconds(Double seconds) {
+        if (seconds != null && (!Double.isFinite(seconds) || seconds < 0 || seconds > 60))
+            throw new IllegalArgumentException("Transition seconds must be within 0..60");
+    }
+
+    /** Null fields inherit independently from the shared role, then the host. */
+    public record TransitionOverride(Double seconds, Curve curve) {
+        public TransitionOverride {
+            validateSeconds(seconds);
+            if (seconds == null && curve == null) throw new IllegalArgumentException("Expected seconds or curve");
+        }
+    }
+
+    public enum Source { DIRECTION, ROLE, HOST }
+
+    public record ResolvedTransition(double seconds, Curve curve, Source secondsSource, Source curveSource) {}
+
+    public record Transition(Double seconds, Curve curve, TransitionOverride enter, TransitionOverride exit) {
+        public static final Transition INHERIT = new Transition(null, null, null, null);
+
+        public Transition(Double seconds, Curve curve) {
+            this(seconds, Objects.requireNonNull(curve), null, null);
+        }
+
+        public Transition { validateSeconds(seconds); }
+
+        public ResolvedTransition resolve(boolean entering, double fallbackSeconds, Curve fallbackCurve) {
+            var side = entering ? enter : exit;
+            boolean hasTime = side != null && side.seconds != null;
+            boolean hasCurve = side != null && side.curve != null;
+            return new ResolvedTransition(hasTime ? side.seconds : duration(fallbackSeconds),
+                    hasCurve ? side.curve : curve != null ? curve : fallbackCurve,
+                    hasTime ? Source.DIRECTION : seconds != null ? Source.ROLE : Source.HOST,
+                    hasCurve ? Source.DIRECTION : curve != null ? Source.ROLE : Source.HOST);
         }
 
         public double duration(double fallback) {
@@ -68,8 +103,7 @@ public record RigProfile(RigDefinition rig, List<Layer> layers, Map<String, Tran
         }
 
         public double apply(double progress) {
-            double t = Math.clamp(progress, 0, 1);
-            return curve == Curve.LINEAR ? t : t * t * (3 - 2 * t);
+            return Objects.requireNonNullElse(curve, Curve.LINEAR).apply(progress);
         }
     }
 

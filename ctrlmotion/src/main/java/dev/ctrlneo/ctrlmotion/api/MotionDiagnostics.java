@@ -7,8 +7,18 @@ import java.util.List;
 public final class MotionDiagnostics<P> {
     public record Layer(String role, String clip, String state, float weight, double tick, double length) {}
 
-    public record Snapshot<P>(RigProfile profile, MotionFrame<P> frame, List<Layer> layers) {
-        public Snapshot { layers = List.copyOf(layers); }
+    public record Blend(String role, boolean entering, double seconds, RigProfile.Curve curve,
+                        String secondsSource, String curveSource) {}
+
+    public record Snapshot<P>(RigProfile profile, MotionFrame<P> frame, List<Layer> layers, List<Blend> blends) {
+        public Snapshot(RigProfile profile, MotionFrame<P> frame, List<Layer> layers) {
+            this(profile, frame, layers, List.of());
+        }
+
+        public Snapshot {
+            layers = List.copyOf(layers);
+            blends = List.copyOf(blends);
+        }
     }
 
     private final int capacity;
@@ -21,10 +31,14 @@ public final class MotionDiagnostics<P> {
     }
 
     public void capture(RigProfile profile, MotionFrame<P> frame, List<Layer> layers) {
+        capture(profile, frame, layers, List.of());
+    }
+
+    public void capture(RigProfile profile, MotionFrame<P> frame, List<Layer> layers, List<Blend> blends) {
         if (!history.isEmpty() && history.getFirst().profile() != profile) clear();
         if (frozen() || !history.isEmpty() && history.getFirst().frame().time().frame() >= frame.time().frame()) return;
         if (history.size() == capacity) history.removeLast();
-        history.addFirst(new Snapshot<>(profile, frame, layers));
+        history.addFirst(new Snapshot<>(profile, frame, layers, blends));
     }
 
     public boolean frozen() { return offset >= 0; }

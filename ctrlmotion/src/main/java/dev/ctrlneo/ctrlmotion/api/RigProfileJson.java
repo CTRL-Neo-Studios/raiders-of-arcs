@@ -47,11 +47,17 @@ public final class RigProfileJson {
 
             var transitions = new HashMap<String, RigProfile.Transition>();
             object(doc, "transitions").entrySet().forEach(entry -> {
-                var data = entry.getValue().getAsJsonObject();
-                fields(data, "seconds", "curve");
-                transitions.put(entry.getKey(), new RigProfile.Transition(
-                        data.has("seconds") ? number(data.get("seconds"), "seconds") : null,
-                        RigProfile.Curve.valueOf(text(data, "curve").toUpperCase(Locale.ROOT))));
+                String path = "transitions." + entry.getKey();
+                try {
+                    var data = entry.getValue().getAsJsonObject();
+                    fields(data, "seconds", "curve", "enter", "exit");
+                    if (data.size() == 0) throw new IllegalArgumentException("Empty transition");
+                    transitions.put(entry.getKey(), new RigProfile.Transition(
+                            data.has("seconds") ? number(data.get("seconds"), "seconds") : null,
+                            curve(data), direction(data, "enter"), direction(data, "exit")));
+                } catch (RuntimeException bad) {
+                    throw new IllegalArgumentException(path + " " + bad.getMessage(), bad);
+                }
             });
             var hands = new HashMap<String, RigProfile.Hand>();
             object(doc, "hands").entrySet().forEach(entry -> {
@@ -80,6 +86,29 @@ public final class RigProfileJson {
             return new RigProfile(rig, layers, transitions, hands, aim, markers);
         } catch (RuntimeException ex) {
             throw new IllegalArgumentException("Invalid rig " + id + " (" + ex.getMessage() + ")", ex);
+        }
+    }
+
+    private static RigProfile.Curve curve(JsonObject data) {
+        if (!data.has("curve")) return null;
+        String value = text(data, "curve");
+        try {
+            return RigProfile.Curve.valueOf(value.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException bad) {
+            throw new IllegalArgumentException("Expected linear or smoothstep for curve, got " + value, bad);
+        }
+    }
+
+    private static RigProfile.TransitionOverride direction(JsonObject role, String key) {
+        if (!role.has(key)) return null;
+        try {
+            if (!role.get(key).isJsonObject()) throw new IllegalArgumentException("Expected an object");
+            var data = role.getAsJsonObject(key);
+            fields(data, "seconds", "curve");
+            return new RigProfile.TransitionOverride(
+                    data.has("seconds") ? number(data.get("seconds"), "seconds") : null, curve(data));
+        } catch (RuntimeException bad) {
+            throw new IllegalArgumentException(key + " " + bad.getMessage(), bad);
         }
     }
 

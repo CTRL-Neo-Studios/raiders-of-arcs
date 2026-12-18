@@ -1,5 +1,6 @@
 package dev.ctrlneo.roa.foundation.client;
 
+import dev.ctrlneo.ctrlmotion.api.RigProfile.Transition;
 import dev.ctrlneo.roa.RoaConfig;
 import dev.ctrlneo.roa.foundation.RoaDataComponents;
 import dev.ctrlneo.roa.foundation.RoaKeybinds;
@@ -54,13 +55,13 @@ public class ClientTickHandler {
         }
         active.update(player.tickCount, (pose, elapsed) -> {
             var transitions = RoaRigProfiles.transitions(active.key().rig());
-            var aim = transitions.getOrDefault("aim", RoaRigProfiles.DAMPED);
-            var sprint = transitions.getOrDefault("sprint", RoaRigProfiles.DAMPED);
+            var aim = transitions.getOrDefault("aim", Transition.INHERIT);
+            var sprint = transitions.getOrDefault("sprint", Transition.INHERIT);
             var stats = GunUtils.getEffectiveStats(mainHandStack);
             boolean running = player.isSprinting() && player.onGround() && !pose.aiming && !reloading;
             pose.advance(elapsed, pose.aiming, running,
-                    aim.duration(stats == null ? .2 : stats.adsSpeed()) * RoaConfig.CLIENT.aimBlendScale.get(), aim,
-                    sprint.duration(RoaConfig.CLIENT.sprintBlendSeconds.get()), sprint);
+                    stats == null ? .2 : stats.adsSpeed(), aim,
+                    RoaConfig.CLIENT.sprintBlendSeconds.get(), sprint, RoaConfig.CLIENT.aimBlendScale.get());
         });
         handleAutomaticFire(mc, mainHandStack);
     }

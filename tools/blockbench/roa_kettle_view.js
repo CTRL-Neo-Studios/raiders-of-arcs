@@ -126,10 +126,16 @@
         if (p.transitions !== undefined) {
             fields(p.transitions, ['aim','sprint','action']);
             for (const [name, t] of Object.entries(p.transitions)) {
-                fields(t, ['seconds','curve']);
-                check(['linear','smoothstep'].includes(t.curve), name + ' curve');
-                check(t.seconds === undefined || (Number.isFinite(t.seconds) && t.seconds >= 0 &&
-                    t.seconds <= (name === 'action' ? .2 : 60)), name + ' duration');
+                const validate = (value, path, keys) => {
+                    fields(value, keys);
+                    check(Object.keys(value).length, path + ' transition');
+                    check(value.curve === undefined || ['linear','smoothstep'].includes(value.curve), path + ' curve');
+                    check(value.seconds === undefined || (Number.isFinite(value.seconds) && value.seconds >= 0 &&
+                        value.seconds <= (name === 'action' ? .2 : 60)), path + ' duration');
+                };
+                validate(t, name, ['seconds','curve','enter','exit']);
+                for (const side of ['enter','exit']) if (t[side] !== undefined)
+                    validate(t[side], name + '.' + side, ['seconds','curve']);
             }
         }
         if (p.aim_socket !== undefined) {
@@ -572,6 +578,12 @@
             : -.09 * (1 - THREE.MathUtils.smoothstep(t, .62, 1));
     }
 
+    function actionFade(profile, side) {
+        const role = profile.transitions?.action;
+        return {seconds:role?.[side]?.seconds ?? role?.seconds ?? .1,
+            curve:role?.[side]?.curve ?? role?.curve ?? 'smoothstep'};
+    }
+
     function sampleAction(state, notes) {
         advanceAction(state);
         const play = state.playback, o = state.options;
@@ -582,11 +594,10 @@
         const {role, clip, time} = play;
         const fire = role === 'fire';
         const length = clip?.length || 0;
-        const fade = o.profile.transitions?.action;
-        const seconds = fade?.seconds ?? .1;
-        const lead = role === 'reload' ? seconds : 0;
+        const entry = actionFade(o.profile, 'enter'), exit = actionFade(o.profile, 'exit');
+        const lead = role === 'reload' ? entry.seconds : 0;
         const duration = fire ? Math.max(length, o.gunRise + o.gunReturn, o.cameraRise + o.cameraReturn)
-            : length + 2 * lead;
+            : role === 'reload' ? lead + length + exit.seconds : length;
         if ((!play.automatic && !play.paused && time >= duration) || (clip && !Animation.all.includes(clip))) {
             state.playback = null;
             state.showPlayback(null);
@@ -603,10 +614,13 @@
                 gun += recoilCurve(age, o.gunRise, o.gunReturn, true) * scale * o.gunKick;
                 camera += recoilCurve(age, o.cameraRise, o.cameraReturn, false) * scale * o.cameraKick;
             }
-        } else if (seconds > 0) {
-            const remaining = lead ? Math.min(time, duration - time) : duration - time;
-            const t = THREE.MathUtils.clamp(remaining / seconds, 0, 1);
-            weight = fade?.curve === 'linear' ? t : THREE.MathUtils.smoothstep(t, 0, 1);
+        } else {
+            const entering = time < lead;
+            const fade = entering ? entry : exit;
+            const remaining = entering ? time : duration - time;
+            const t = fade.seconds ? THREE.MathUtils.clamp(remaining / fade.seconds, 0, 1)
+                : Number(time < duration);
+            weight = fade.curve === 'linear' ? t : THREE.MathUtils.smoothstep(t, 0, 1);
         }
         return {role, clip, time:THREE.MathUtils.clamp(time - lead, 0, length), weight, gun, camera, fit:fire ? 1 : 1 - weight};
     }
@@ -1284,8 +1298,8 @@
         const reload = o.profile.layers.find(l => l.role === 'reload').clip;
         if (clip?.name === reload || clip?.name?.startsWith(reload + '.')) return 0;
         if (clip?.name === o.profile.layers.find(l => l.role === 'draw').clip) {
-            const fade = o.profile.transitions?.action;
-            const duration = fade?.seconds ?? .1;
+            const fade = actionFade(o.profile, 'exit');
+            const duration = fade.seconds;
             const t = duration ? THREE.MathUtils.clamp(1 - (clip.length - Timeline.time) / duration, 0, 1)
                 : Number(Timeline.time >= clip.length);
             return o.handFit * (fade?.curve === 'linear' ? t : THREE.MathUtils.smoothstep(t, 0, 1));
@@ -1507,7 +1521,7 @@
         author: 'Raiders of ARCs',
         icon: 'videocam',
         description: 'Preview first-person actions, recoil, hand targets, two-bone IK, socket alignment and camera animation in AzureLib projects.',
-        version: '1.9.0',
+        version: '1.10.0',
         min_version: '5.2.0',
         variant: 'both',
         onload() {

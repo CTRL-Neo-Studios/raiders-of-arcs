@@ -171,9 +171,13 @@ public final class AnimationLayer<T> {
     }
 
     public double fadeOut(double duration, RigProfile.Transition transition) {
+        return fadeOut(duration, transition.curve() == null ? RigProfile.Curve.LINEAR : transition.curve());
+    }
+
+    public double fadeOut(double duration, RigProfile.Curve curve) {
         var playing = controller.currentAnimation();
         return playing == null || duration <= 0 ? 1 :
-                transition.apply((playing.animation().length() - controller.sampleTick()) / duration);
+                curve.apply((playing.animation().length() - controller.sampleTick()) / duration);
     }
 
     public static double ease(double ticks, double duration) {

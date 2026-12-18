@@ -37,6 +37,47 @@ public final class RigProfileCheck {
         }
     }
 
+    private static void checkTransitions() {
+        String base = JSON.replace("\"seconds\":0.4,\"curve\":\"smoothstep\"", "%s");
+        var rule = parse(base.formatted("""
+                "seconds":0.4,"curve":"smoothstep","enter":{"seconds":0.12},"exit":{"curve":"linear"}
+                """)).transitions().get("scan");
+        var enter = rule.resolve(true, .3, RigProfile.Curve.LINEAR);
+        var exit = rule.resolve(false, .3, RigProfile.Curve.LINEAR);
+        if (enter.seconds() != .12 || enter.curve() != RigProfile.Curve.SMOOTHSTEP
+                || enter.secondsSource() != RigProfile.Source.DIRECTION || enter.curveSource() != RigProfile.Source.ROLE
+                || exit.seconds() != .4 || exit.curve() != RigProfile.Curve.LINEAR
+                || exit.secondsSource() != RigProfile.Source.ROLE || exit.curveSource() != RigProfile.Source.DIRECTION)
+            throw new AssertionError("Directional precedence");
+        var partial = parse(base.formatted("\"enter\":{\"seconds\":0}")).transitions().get("scan");
+        var inherited = partial.resolve(false, .3, RigProfile.Curve.SMOOTHSTEP);
+        if (inherited.seconds() != .3 || inherited.curve() != RigProfile.Curve.SMOOTHSTEP
+                || inherited.secondsSource() != RigProfile.Source.HOST || partial.resolve(true, .3, RigProfile.Curve.LINEAR).seconds() != 0)
+            throw new AssertionError("Directional fallback");
+        for (String bad : List.of("null", "{}", "1", "{\"seconds\":-1}", "{\"seconds\":61}",
+                "{\"curve\":\"bad\"}", "{\"seconds\":\"1\"}", "{\"enter\":{}}"))
+            reject(() -> parse(base.formatted("\"exit\":" + bad)));
+
+        // Mid-tick reversals with different curves must preserve the displayed pose.
+        for (var initial : RigProfile.Curve.values()) {
+            var other = initial == RigProfile.Curve.LINEAR ? RigProfile.Curve.SMOOTHSTEP : RigProfile.Curve.LINEAR;
+            var spring = new PoseBlend();
+            spring.advance(0, true, .18, initial);
+            float before = spring.sample(.8);
+            float slope = before - spring.sample(.799);
+            spring.advance(.8, false, .3, other);
+            if (Math.abs(spring.sample(0) - before) > 1e-6 || Math.abs(spring.sample(.001) - before - slope) > 1e-5)
+                throw new AssertionError("Visible jump switching from " + initial);
+            for (int i = 0; i < 50; i++) {
+                float end = spring.sample(.25);
+                spring.advance(.25, i % 2 == 0, i % 2 == 0 ? .025 : 1.5, i % 2 == 0 ? initial : other);
+                if (!Float.isFinite(end) || end < 0 || end > 1 || Math.abs(end - spring.sample(0)) > .0002)
+                    throw new AssertionError("Discontinuous interrupted blend");
+            }
+            if (spring.sample(300) != 0) throw new AssertionError("Did not settle");
+        }
+    }
+
     private static void checkMarkers() {
         var json = JSON.replace("\"version\":1,", """
                 "version":1, "markers":[
@@ -106,6 +147,7 @@ public final class RigProfileCheck {
     }
 
     public static void run() {
+        checkTransitions();
         checkMarkers();
         var registry = new RigRegistry();
         var fallback = parse(JSON);

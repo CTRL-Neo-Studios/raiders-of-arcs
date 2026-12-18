@@ -57,7 +57,7 @@ public final class ItemCameraMotion {
                     var camera = animator.camera(RoaConfig.CLIENT.cameraMotion.get().floatValue());
                     var sample = new MotionFrame<>(time, new GunPlayback.Pose(aim, sprint, animator.reloadWeight()),
                             camera, zoom, impulse, animator.sockets(), animator.markers(state.markers));
-                    AnimationDebug.capture(sample, animator, stack);
+                    AnimationDebug.capture(sample, animator, stack, state);
                     return sample;
                 }
             }

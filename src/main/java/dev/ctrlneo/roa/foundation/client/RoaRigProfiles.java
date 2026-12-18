@@ -74,8 +74,10 @@ public final class RoaRigProfiles {
         for (String role : ROLES) profile.layer(role);
         if (profile.layer("idle").optional()) throw new IllegalArgumentException("Idle must be required");
         if (profile.layer("fire").mask().isEmpty()) throw new IllegalArgumentException("Fire requires a detail mask");
-        if (!Set.of("aim", "sprint", "action").containsAll(profile.transitions().keySet()))
-            throw new IllegalArgumentException("Unknown transition");
+        for (String name : profile.transitions().keySet()) {
+            if (!Set.of("aim", "sprint", "action").contains(name))
+                throw new IllegalArgumentException("Unknown transition " + profile.rig().id() + " transitions." + name);
+        }
         if (!Set.of("left", "right").containsAll(profile.hands().keySet()))
             throw new IllegalArgumentException("Hand must be left or right");
         var rig = profile.rig();
@@ -83,7 +85,16 @@ public final class RoaRigProfiles {
         if (pivot != null && !RigProfile.descends(parents, pivot, rig.root()))
             throw new IllegalArgumentException("Aim pivot must be under " + rig.root());
         var action = profile.transitions().get("action");
-        if (action != null && action.duration(0) > .2) throw new IllegalArgumentException("Action fades exceed 0.2 s");
+        if (action != null) {
+            checkFade(profile, "action", action.seconds());
+            if (action.enter() != null) checkFade(profile, "action.enter", action.enter().seconds());
+            if (action.exit() != null) checkFade(profile, "action.exit", action.exit().seconds());
+        }
+    }
+
+    private static void checkFade(RigProfile profile, String name, Double seconds) {
+        if (seconds != null && seconds > .2)
+            throw new IllegalArgumentException(profile.rig().id() + " transitions." + name + ".seconds exceeds 0.2 s");
     }
 
     public static RigDefinition definition(String name) {

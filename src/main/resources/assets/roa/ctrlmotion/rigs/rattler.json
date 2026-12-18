@@ -21,7 +21,10 @@
   ],
   "transitions": {
     "aim": {"curve": "linear"},
-    "sprint": {"curve": "linear"},
+    "sprint": {
+      "curve": "linear",
+      "enter": {"seconds": 0.16}
+    },
     "action": {"curve": "smoothstep"}
   },
   "hands": {
