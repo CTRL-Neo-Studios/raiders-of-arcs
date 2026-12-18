@@ -119,6 +119,6 @@
     }
   },
   "textures": {
-    "particle": "ferro"
+    "particle": "roa:item/weapons/ferro"
   }
 }

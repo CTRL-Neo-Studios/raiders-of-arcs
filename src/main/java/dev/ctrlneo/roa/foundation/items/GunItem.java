@@ -1,6 +1,7 @@
 package dev.ctrlneo.roa.foundation.items;
 
 import dev.ctrlneo.roa.foundation.RoaDataComponents;
+import dev.ctrlneo.roa.foundation.RoaItems;
 import dev.ctrlneo.roa.foundation.RoaPackets;
 import dev.ctrlneo.roa.foundation.animations.controller.GunAnimatorController;
 import dev.ctrlneo.roa.foundation.data.components.*;
@@ -36,6 +37,10 @@ import java.util.Map;
 import java.util.UUID;
 
 public class GunItem extends Item {
+    // Stacks persist base stats. Only replace the exact pre-retune Ferro defaults.
+    private static final GunStatsComponent OLD_FERRO_STATS =
+            new GunStatsComponent(9, .98f, 1, 2, 6, 81, .85f, .3f, .2f, .8f);
+
     // Store default components in the class
     private final GunStatsComponent defaultStats;
     private final GunMagazineComponent defaultMagazine;
@@ -102,7 +107,6 @@ public class GunItem extends Item {
 
         // Get components
         GunMagazineComponent magazine = stack.get(RoaDataComponents.GUN_MAGAZINE.get());
-        GunAttachmentsComponent attachments = stack.get(RoaDataComponents.GUN_ATTACHMENTS.get());
         GunStateComponent state = stack.get(RoaDataComponents.GUN_STATE.get());
         GunFireModesComponent modes = stack.get(RoaDataComponents.GUN_FIRE_MODES.get());
         GunStatsComponent stats = GunUtils.getEffectiveStats(stack);
@@ -112,12 +116,20 @@ public class GunItem extends Item {
             return;
         }
 
-        // Cancel reload if trying to fire
+        long currentTime = level.getGameTime();
         if (state.isReloading()) {
-            stack.set(RoaDataComponents.GUN_STATE.get(), state.cancelReload(level.getGameTime()));
-            player.getCooldowns().removeCooldown(this);
-            player.playSound(SoundEvents.ITEM_BREAK, 0.5f, 1.2f);
-            return;
+            // A trigger packet can arrive before inventoryTick on the completion tick.
+            var reload = stack.get(RoaDataComponents.GUN_RELOAD.get());
+            if (player.getMainHandItem() == stack && reload.reloadType() == ReloadType.ONE_SHOT
+                    && state.isReloadComplete(currentTime, reload.getReloadDurationTicks())) {
+                state = finishOneShotReload(player, stack, state, currentTime);
+                magazine = stack.get(RoaDataComponents.GUN_MAGAZINE.get());
+            } else {
+                stack.set(RoaDataComponents.GUN_STATE.get(), state.cancelReload(currentTime));
+                player.getCooldowns().removeCooldown(this);
+                player.playSound(SoundEvents.ITEM_BREAK, 0.5f, 1.2f);
+                return;
+            }
         }
 
         if (!magazine.canFire()) {
@@ -125,7 +137,6 @@ public class GunItem extends Item {
             return;
         }
 
-        long currentTime = level.getGameTime();
         if (!state.canFire(currentTime, stats.getTicksBetweenShots())) {
             return;
         }
@@ -262,6 +273,20 @@ public class GunItem extends Item {
         player.playSound(SoundEvents.PISTON_EXTEND, 0.8f, 1.0f);
     }
 
+    private GunStateComponent finishOneShotReload(Player player, ItemStack stack, GunStateComponent state, long now) {
+        var attachments = stack.get(RoaDataComponents.GUN_ATTACHMENTS.get());
+        GunHelper.reload(stack, player, attachments);
+        var completed = state.completeReload(now);
+        stack.set(RoaDataComponents.GUN_STATE.get(), completed);
+        player.playSound(SoundEvents.PISTON_CONTRACT, 0.8f, 1.0f);
+        var magazine = stack.get(RoaDataComponents.GUN_MAGAZINE.get());
+        if (player instanceof ServerPlayer serverPlayer && magazine != null) {
+            serverPlayer.displayClientMessage(Component.translatable("gui.roa.reloaded",
+                    magazine.currentAmmo(), magazine.getEffectiveCapacity(stack, attachments)), true);
+        }
+        return completed;
+    }
+
     public void cycleFireMode(ItemStack stack, Player player) {
         ensureComponents(stack);
 
@@ -333,21 +358,7 @@ public class GunItem extends Item {
             if (reloadConfig.reloadType() == ReloadType.ONE_SHOT) {
                 // One-shot reload: check if full reload is complete
                 if (state.isReloadComplete(currentTime, reloadConfig.getReloadDurationTicks())) {
-                    // Complete one-shot reload - refill entire magazine
-                    GunAttachmentsComponent attachments = stack.get(RoaDataComponents.GUN_ATTACHMENTS.get());
-                    GunHelper.reload(stack, player, attachments);
-                    stack.set(RoaDataComponents.GUN_STATE.get(), state.completeReload(currentTime));
-
-                    player.playSound(SoundEvents.PISTON_CONTRACT, 0.8f, 1.0f);
-
-                    GunMagazineComponent magazine = stack.get(RoaDataComponents.GUN_MAGAZINE.get());
-                    if (player instanceof ServerPlayer serverPlayer && magazine != null) {
-                        serverPlayer.displayClientMessage(
-                                Component.translatable("gui.roa.reloaded",
-                                        magazine.currentAmmo(),
-                                        magazine.getEffectiveCapacity(stack, attachments)),
-                                true);
-                    }
+                    finishOneShotReload(player, stack, state, currentTime);
                 }
             } else {
                 // Sequential reload: check if current sequence is complete
@@ -405,7 +416,8 @@ public class GunItem extends Item {
      * Ensures all components exist using stored defaults
      */
     private void ensureComponents(ItemStack stack) {
-        if (!stack.has(RoaDataComponents.GUN_STATS.get())) {
+        var stats = stack.get(RoaDataComponents.GUN_STATS.get());
+        if (stats == null || (OLD_FERRO_STATS.equals(stats) && this == RoaItems.FERRO.get())) {
             stack.set(RoaDataComponents.GUN_STATS.get(), defaultStats);
         }
         if (!stack.has(RoaDataComponents.GUN_MAGAZINE.get())) {

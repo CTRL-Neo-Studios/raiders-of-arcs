@@ -5,16 +5,21 @@ import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.serialization.JsonOps;
 import dev.ctrlneo.ctrlmotion.api.SocketBinding;
 import dev.ctrlneo.roa.foundation.RoaDataComponents;
+import dev.ctrlneo.roa.foundation.RoaItems;
 import dev.ctrlneo.roa.foundation.data.codecs.RoaDataCodecs;
 import dev.ctrlneo.roa.foundation.data.components.GunAttachmentsComponent;
+import dev.ctrlneo.roa.foundation.data.components.GunReloadComponent;
+import dev.ctrlneo.roa.foundation.data.components.GunStatsComponent;
 import dev.ctrlneo.roa.foundation.data.structures.AttachmentSlot;
 import net.minecraft.commands.arguments.item.ItemParser;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -24,7 +29,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 public final class ServerCheck {
     @GameTest(templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 3000)
     public static void verifyRegistrations(GameTestHelper helper) {
-        for (String name : new String[]{"kettle", "rattler"}) {
+        for (String name : new String[]{"kettle", "rattler", "ferro"}) {
             var id = ResourceLocation.fromNamespaceAndPath("roa", name);
             helper.assertTrue(BuiltInRegistries.ITEM.containsKey(id), "Missing item " + id);
         }
@@ -32,9 +37,55 @@ public final class ServerCheck {
         if (PeerRun.enabled()) {
             new PeerHost(helper).start();
         } else {
-            MotionProbe.passed();
-            helper.succeed();
+            verifyFerro(helper);
         }
+    }
+
+    private static void verifyFerro(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var gun = RoaItems.FERRO.get();
+        var state = RoaDataComponents.GUN_STATE.get();
+        var magazine = RoaDataComponents.GUN_MAGAZINE.get();
+        var stats = RoaDataComponents.GUN_STATS.get();
+        var player = helper.makeMockPlayer(GameType.SURVIVAL);
+        var stack = gun.getDefaultInstance();
+        player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+        player.getInventory().add(new ItemStack(RoaItems.HEAVY_AMMO.get(), 2));
+        // An early press still cancels, and a customized 6 RPM stack stays customized.
+        var custom = new GunStatsComponent(12, .98f, 1, 2, 6, 81, .85f, .3f, .2f, .8f);
+        stack.set(stats, custom);
+        gun.reload(player, stack);
+        gun.tryFire(level, player, stack);
+        helper.assertTrue(!stack.get(state).isReloading() && stack.get(magazine).isEmpty()
+                && player.getInventory().countItem(RoaItems.HEAVY_AMMO.get()) == 2
+                && custom.equals(stack.get(stats)), "Early trigger consumed ammo or changed custom stats");
+
+        // Simulate an empty Ferro saved just after firing with the original 6 RPM defaults.
+        stack.set(stats, new GunStatsComponent(9, .98f, 1, 2, 6, 81, .85f, .3f, .2f, .8f));
+        stack.set(state, stack.get(state).fired(level.getGameTime()).resetBurst());
+        gun.reload(player, stack);
+        int ticks = GunReloadComponent.LEAD_IN_TICKS + stack.get(RoaDataComponents.GUN_RELOAD.get()).getReloadDurationTicks();
+        helper.assertTrue(stack.get(state).isReloading(), "Ferro did not start loading heavy ammo");
+        helper.runAfterDelay(ticks, () -> {
+            gun.inventoryTick(stack, level, player, 0, true);
+            helper.assertTrue(stack.get(magazine).currentAmmo() == 1, "Ferro did not chamber one round");
+            gun.tryFire(level, player, stack);
+            helper.assertTrue(stack.get(state).lastFireTime() == level.getGameTime()
+                    && stack.get(magazine).isEmpty(), "Saved Ferro rejected the first shot after reload");
+            helper.assertTrue(stack.get(stats).equals(gun.getDefaultStats()), "Stale Ferro stats");
+            gun.reload(player, stack);
+            helper.runAfterDelay(ticks, () -> {
+                // Same deadline, but process the trigger packet before the inventory tick.
+                gun.tryFire(level, player, stack);
+                gun.inventoryTick(stack, level, player, 0, true);
+                helper.assertTrue(stack.get(state).lastFireTime() == level.getGameTime()
+                        && !stack.get(state).isReloading() && stack.get(magazine).isEmpty()
+                        && player.getInventory().countItem(RoaItems.HEAVY_AMMO.get()) == 0,
+                        "Ferro missed a completion-tick shot or duplicated ammo");
+                MotionProbe.passed();
+                helper.succeed();
+            });
+        });
     }
 
     // A vanilla stack stands in for a future optic. No fixture item ships in RoA.
