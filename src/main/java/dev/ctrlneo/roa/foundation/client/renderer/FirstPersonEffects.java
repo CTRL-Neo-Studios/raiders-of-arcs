@@ -6,6 +6,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.ctrlneo.ctrlmotion.api.MotionFrame;
 import dev.ctrlneo.ctrlmotion.api.SocketTransform;
 import dev.ctrlneo.roa.RoaConfig;
+import dev.ctrlneo.roa.foundation.client.EffectQuality;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -175,12 +176,7 @@ public final class FirstPersonEffects {
     }
 
     private int shellLimit() {
-        if (!RoaConfig.CLIENT.firstPersonShells.get()) return 0;
-        return switch (Minecraft.getInstance().options.particles().get()) {
-            case MINIMAL -> 0;
-            case DECREASED -> Shells.LIMIT / 3;
-            default -> Shells.LIMIT;
-        };
+        return EffectQuality.cartridges(Shells.LIMIT);
     }
 
     public void renderShells(PoseStack poses, Vec3 camera) {
@@ -210,7 +206,8 @@ public final class FirstPersonEffects {
         if (center == null || drawn == sampled) return;
         drawn = sampled;
         var mc = Minecraft.getInstance();
-        if ((smoke || previewing) && worldToClip != null && mc.level != null && RoaConfig.CLIENT.firstPersonSmoke.get()) {
+        if ((smoke || previewing) && worldToClip != null && mc.level != null && RoaConfig.CLIENT.firstPersonSmoke.get()
+                && EffectQuality.particles()) {
             var offset = worldOffset(center, RenderSystem.getProjectionMatrix(), worldToClip);
             if (offset.isFinite() && offset.lengthSquared() < 64) {
                 Vec3 pos = mc.gameRenderer.getMainCamera().getPosition().add(offset.x, offset.y, offset.z);

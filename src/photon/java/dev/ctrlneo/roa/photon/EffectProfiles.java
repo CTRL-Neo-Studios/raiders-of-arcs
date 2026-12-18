@@ -33,7 +33,7 @@ import java.util.Set;
 public final class EffectProfiles {
     private static final FileToIdConverter FILES = FileToIdConverter.json("weapon_fx");
     // Omitted effects retain the default marker style. An explicit empty object silences it.
-    private record Profile(List<Binding> effects, ResourceLocation tracer, String tracerSocket, ResourceLocation impacts) {}
+    record Profile(List<Binding> effects, ResourceLocation tracer, String tracerSocket, ResourceLocation impacts) {}
     private static Map<ResourceLocation, Profile> profiles = Map.of();
 
     enum Visibility { FIRST_PERSON, THIRD_PERSON }
@@ -104,6 +104,18 @@ public final class EffectProfiles {
             if (bindings.stream().anyMatch(b -> b.visibility.contains(Visibility.THIRD_PERSON))) visible.put(item, bindings);
         });
         ImpactProfiles.reload(resources, definitions);
+        profiles.forEach((item, profile) -> {
+            if (profile.impacts != null && !ImpactProfiles.contains(profile.impacts))
+                LogUtils.getLogger().warn("Missing impact profile {} for {}. Skipping block effects", profile.impacts, item);
+        });
+        // Avoid submitting known missing files to Photon's asynchronous decoder. A failed
+        // definition is isolated by its consumer, so other bindings still run.
+        definitions.removeIf(id -> {
+            var file = FXHelper.fileLocation(id);
+            if (resources.getResource(file).isPresent()) return false;
+            LogUtils.getLogger().warn("Missing Photon resource {}", file);
+            return true;
+        });
         ImpactEffects.clear();
         FXHelper.preload(definitions);
         world = Map.copyOf(visible);
@@ -114,7 +126,7 @@ public final class EffectProfiles {
     private static final Set<String> FIELDS = Set.of("event", "layer", "socket", "type", "fx", "orientation",
             "direction", "roll", "release_delay_ticks", "follow_ticks", "visibility", "exposure_color");
 
-    private static Profile parse(JsonObject root) {
+    static Profile parse(JsonObject root) {
         if (!Set.of("version", "effects", "tracer", "tracer_socket", "impacts").containsAll(root.keySet())
                 || GsonHelper.getAsInt(root, "version") != 1 || !(root.has("effects") || root.has("tracer") || root.has("impacts")))
             throw new IllegalArgumentException("Expected version 1 and effects, tracer or impacts");

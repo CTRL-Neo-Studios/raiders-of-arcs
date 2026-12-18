@@ -3,7 +3,9 @@ package dev.ctrlneo.roa.photon;
 import com.mojang.logging.LogUtils;
 import dev.ctrlneo.ctrlmotion.api.SocketTransform;
 import dev.ctrlneo.roa.Roa;
+import dev.ctrlneo.roa.foundation.client.EffectQuality;
 import dev.ctrlneo.roa.foundation.client.GunAnimationStateManager;
+import dev.ctrlneo.roa.foundation.client.RoaRigProfiles;
 import dev.ctrlneo.roa.foundation.entity.BulletEntity;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -33,8 +35,8 @@ public final class ProjectileTrails {
     private static final Map<BulletEntity, ProjectileRibbon> active = new IdentityHashMap<>();
     private static final Map<BulletEntity, Vec3> spawns = new IdentityHashMap<>();
     private static final Map<BulletEntity, ProjectileRibbon> launches = new IdentityHashMap<>();
-    private static boolean launchFrame;
     private static final Set<ResourceLocation> failed = new HashSet<>();
+    private static final Set<ResourceLocation> invalidSockets = new HashSet<>();
     private static ProjectileRibbon preview;
     private static Vec3 previewStep;
     private static int previewTicks;
@@ -44,12 +46,7 @@ public final class ProjectileTrails {
     }
 
     private static int budget() {
-        if (!PhotonEffects.enabled) return 0;
-        return switch (Minecraft.getInstance().options.particles().get()) {
-            case ALL -> 64;
-            case DECREASED -> 24;
-            case MINIMAL -> 0;
-        };
+        return PhotonEffects.enabled() ? EffectQuality.trails() : 0;
     }
 
     @SubscribeEvent
@@ -59,6 +56,10 @@ public final class ProjectileTrails {
     }
 
     private static boolean sample(BulletEntity bullet, Vec3 start) {
+        if (EffectQuality.trails() == 0) {
+            remove(bullet);
+            return true; // Suppress the simple tracer too.
+        }
         var level = Minecraft.getInstance().level;
         var ribbon = active.get(bullet);
         // A busy client can process two ticks before its next draw. Preserve the first
@@ -91,7 +92,17 @@ public final class ProjectileTrails {
             ribbon = null;
         }
         if (ribbon == null) {
-            ribbon = create(EffectProfiles.tracer(bullet.tracerItem()), level, start);
+            if (active.size() + (preview == null ? 0 : 1) >= budget()) return true;
+            var item = bullet.tracerItem();
+            var tracer = EffectProfiles.tracer(item);
+            if (tracer == null || invalidSockets.contains(item)) return false;
+            var socket = EffectProfiles.tracerSocket(item);
+            if (!RoaRigProfiles.declaresSocket(item, socket)) {
+                invalidSockets.add(item);
+                LogUtils.getLogger().warn("Unknown tracer socket {} on {}. Using simple particles until reload", socket, item);
+                return false;
+            }
+            ribbon = create(tracer, level, start);
             if (ribbon == null) return false;
             active.put(bullet, ribbon);
         }
@@ -108,11 +119,12 @@ public final class ProjectileTrails {
     public static void beginTick(ClientTickEvent.Pre event) {
         if (Minecraft.getInstance().isPaused()) return;
         launches.entrySet().removeIf(entry -> {
-            if (!launchFrame && entry.getKey().tickCount < 2) return false;
+            // AFTER_ENTITIES runs even when the hand pass was skipped. Retry only the
+            // unresolved launch, and never stall a hidden or off-screen shot indefinitely.
+            if (!entry.getValue().launched() && entry.getKey().tickCount < 2) return false;
             entry.getValue().setHandPass(false);
             return true;
         });
-        launchFrame = false;
     }
 
     private static boolean matches(BulletEntity bullet, Player player, ResourceLocation item) {
@@ -137,7 +149,6 @@ public final class ProjectileTrails {
     @SubscribeEvent
     public static void beforeParticles(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES || launches.isEmpty()) return;
-        launchFrame = true;
         var mc = Minecraft.getInstance();
         var player = mc.player;
         launches.values().forEach(ribbon -> ribbon.setHandPass(false));
@@ -233,9 +244,9 @@ public final class ProjectileTrails {
         active.values().forEach(ProjectileRibbon::stop);
         active.clear();
         spawns.clear();
-        launchFrame = false;
         launches.clear();
         stopPreview();
         failed.clear();
+        invalidSockets.clear();
     }
 }

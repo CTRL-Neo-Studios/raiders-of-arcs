@@ -26,7 +26,10 @@ def motionRun = { String name, String mode, List artifacts, String expected, Str
     def marker = dir.map { it.file('verified.txt') }
     def log = dir.map { it.file('logs/latest.log') }
     def reject = expected == 'incompatible'
-    def photonTest = role in ['Owner', 'Observer']
+    def benchmark = role ? providers.gradleProperty('photonBenchmark').orNull : null
+    if (benchmark != null && !(benchmark in ['builtin', 'photon']))
+        throw new GradleException('Use -PphotonBenchmark=builtin or -PphotonBenchmark=photon')
+    def photonTest = benchmark == null && role in ['Owner', 'Observer']
     def stage = tasks.register("stage${name.capitalize()}", Sync) {
         from artifacts
         into dir.map { it.dir('mods') }
@@ -45,6 +48,7 @@ def motionRun = { String name, String mode, List artifacts, String expected, Str
         if (photonTest && providers.gradleProperty('photonCapture').isPresent())
             systemProperty 'motionprobe.capture', 'true'
         if (role) {
+            if (benchmark) systemProperty 'motionprobe.benchmark', benchmark
             taskBefore preparePeers
             systemProperty 'motionprobe.role', role
             systemProperty 'motionprobe.dir', pairDir.get().asFile.absolutePath

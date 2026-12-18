@@ -3,6 +3,7 @@ package dev.ctrlneo.roa.photon;
 import com.lowdragmc.photon.client.fx.FXHelper;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import dev.ctrlneo.roa.Roa;
+import dev.ctrlneo.roa.RoaConfig;
 import dev.ctrlneo.roa.foundation.client.GunAnimationStateManager;
 import dev.ctrlneo.roa.foundation.client.renderer.FirstPersonEffects;
 import net.minecraft.client.Minecraft;
@@ -61,8 +62,10 @@ public final class EffectCommands {
     }
 
     private static int toggle(boolean enabled) {
-        PhotonEffects.enabled = enabled;
+        RoaConfig.CLIENT.photonEffects.set(enabled);
+        RoaConfig.CLIENT.photonEffects.save();
         if (!enabled) {
+            WorldEffects.clear();
             ProjectileTrails.clear();
             ImpactEffects.clear();
         }
@@ -89,7 +92,7 @@ public final class EffectCommands {
         var effects = current();
         if (effects == null || !(effects.style() instanceof PhotonEffects style))
             return trail != null || impact != null ? 1 : message("No profile active. Hold a configured item in first person with the HUD visible.");
-        message(style.item + " • " + (PhotonEffects.enabled ? "Photon" : "default"));
+        message(style.item + " • " + (PhotonEffects.enabled() ? "Photon" : "default"));
         for (var track : style.tracks) {
             var b = track.binding;
             message(b.name() + " • " + (b.layer() == null ? "*" : b.layer()) + "/" + b.event()
@@ -110,7 +113,7 @@ public final class EffectCommands {
         for (var track : style.tracks) {
             if (!track.binding.name().equals(name)) continue;
             if (!track.allowed()) return message("Check the client effect settings and particle quality.");
-            if (!PhotonEffects.enabled) {
+            if (!PhotonEffects.enabled()) {
                 if (track.binding.type() != EffectProfiles.Type.SMOKE || track.binding.followTicks() > 0)
                     return message("Enable Photon using /weaponfx on.");
                 effects.previewSmoke(track.binding.socket());

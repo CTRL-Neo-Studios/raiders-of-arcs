@@ -29,6 +29,8 @@ final class ImpactProfiles {
     private record Rule(List<ResourceLocation> blocks, List<TagKey<Block>> tags, Surface surface) {}
     private record Table(List<Rule> rules, Surface fallback) {}
 
+    static boolean contains(ResourceLocation id) { return tables.containsKey(id); }
+
     static Surface resolve(ResourceLocation id, BlockState state) {
         var table = tables.get(id);
         if (table == null) return null;
@@ -43,7 +45,7 @@ final class ImpactProfiles {
         FILES.listMatchingResources(resources).forEach((file, resource) -> {
             var id = FILES.fileToId(file);
             try (var reader = resource.openAsReader()) {
-                next.put(id, parse(GsonHelper.parse(reader)));
+                next.put(id, parse(GsonHelper.parse(reader), resources));
             } catch (IOException | RuntimeException bad) {
                 if (tables.containsKey(id)) next.put(id, tables.get(id));
                 LogUtils.getLogger().error("Invalid impact profile {}. Keeping previous definition if available", file, bad);
@@ -56,7 +58,7 @@ final class ImpactProfiles {
         }
     }
 
-    private static Table parse(JsonObject root) {
+    static Table parse(JsonObject root, ResourceManager resources) {
         if (GsonHelper.getAsInt(root, "version") != 1 || !Set.of("version", "decals", "materials").containsAll(root.keySet()))
             throw new IllegalArgumentException("Expected impact profile version 1");
         var decals = new HashMap<String, Decal>();
@@ -68,7 +70,17 @@ final class ImpactProfiles {
             float size = GsonHelper.getAsFloat(data, "size", .25f);
             if (!(size > 0 && size <= 1)) throw new IllegalArgumentException("Decal size must be in (0,1]");
             var glow = data.has("glow") ? ResourceLocation.parse(GsonHelper.getAsString(data, "glow")) : null;
-            decals.put(entry.getKey(), new Decal(ResourceLocation.parse(GsonHelper.getAsString(data, "texture")),
+            var texture = ResourceLocation.parse(GsonHelper.getAsString(data, "texture"));
+            if (glow != null && resources.getResource(glow).isEmpty()) {
+                LogUtils.getLogger().warn("Missing impact glow {} on {}. Keeping the unlit mark", glow, entry.getKey());
+                glow = null;
+            }
+            if (resources.getResource(texture).isEmpty()) {
+                LogUtils.getLogger().warn("Missing decal texture {} on {}. Keeping material particles", texture, entry.getKey());
+                decals.put(entry.getKey(), null);
+                return;
+            }
+            decals.put(entry.getKey(), new Decal(texture,
                     glow, size, life, ticks(data, "fade_ticks", Math.min(30, life), 0, life),
                     ticks(data, "cool_ticks", Math.min(9, life), 0, life),
                     color(data, "hot", "#fff19b"), color(data, "ember", "#ff4806")));
@@ -84,8 +96,10 @@ final class ImpactProfiles {
             if (data.has("fx")) for (var effect : GsonHelper.getAsJsonArray(data, "fx"))
                 effects.add(ResourceLocation.parse(effect.getAsString()));
             if (effects.size() > 4) throw new IllegalArgumentException("At most four effects per material");
-            var decal = decals.get(GsonHelper.getAsString(data, "decal", null));
-            if (decal == null && data.has("decal")) throw new IllegalArgumentException("Unknown decal on " + name);
+            String decalName = GsonHelper.getAsString(data, "decal", null);
+            if (decalName != null && !decals.containsKey(decalName))
+                throw new IllegalArgumentException("Unknown decal " + decalName + " on " + name);
+            var decal = decals.get(decalName);
             var surface = new Surface(name, List.copyOf(effects), decal);
             if ("default".equals(name)) {
                 if (data.has("match")) throw new IllegalArgumentException("default must not have match");

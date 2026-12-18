@@ -10,6 +10,20 @@ public class RoaConfig {
 
     // ========== Client Config ==========
     public static class Client {
+        public enum ParticleQuality { AUTO, REDUCED, MINIMAL }
+
+        public final ModConfigSpec.BooleanValue photonEffects;
+        public final ModConfigSpec.EnumValue<ParticleQuality> particleQuality;
+        public final ModConfigSpec.DoubleValue exposureStrength;
+        public final ModConfigSpec.IntValue maxCartridges;
+        public final ModConfigSpec.BooleanValue showTrails;
+        public final ModConfigSpec.IntValue maxTrails;
+        public final ModConfigSpec.IntValue maxImpactEmitters;
+        public final ModConfigSpec.IntValue maxDecals;
+        public final ModConfigSpec.IntValue maxDecalsPerChunk;
+        public final ModConfigSpec.DoubleValue decalLifetimeScale;
+        public final ModConfigSpec.DoubleValue impactGlowStrength;
+
         // Accessibility
         public final ModConfigSpec.BooleanValue toggleAds;
         public final ModConfigSpec.DoubleValue cameraMotion;
@@ -99,6 +113,29 @@ public class RoaConfig {
                             "Lower values = slower mouse movement while ADS.")
                     .defineInRange("adsSensitivityMultiplier", 0.5, 0.1, 1.0);
 
+            builder.pop();
+
+            builder.push("visualEffects");
+            photonEffects = builder.comment("Use Photon weapon effects. /weaponfx on and off save this setting.")
+                    .define("photonEffects", true);
+            particleQuality = builder.comment("AUTO follows Minecraft particles. REDUCED lowers budgets. MINIMAL disables particles and trails.")
+                    .defineEnum("particleQuality", ParticleQuality.AUTO);
+            exposureStrength = builder.comment("Screen brightening from local flashes. Zero keeps the flash sprite.")
+                    .defineInRange("exposureStrength", 1.0, 0.0, 1.0);
+            maxCartridges = builder.comment("Live cartridges per equipped weapon.")
+                    .defineInRange("maxCartridges", 30, 0, 30);
+            showTrails = builder.comment("Show projectile trails, including simple tracer particles.")
+                    .define("showTrails", true);
+            maxTrails = builder.comment("Maximum simultaneous Photon ribbons. Zero disables all trails.")
+                    .defineInRange("maxTrails", 64, 0, 128);
+            maxImpactEmitters = builder.comment("Concurrent block impact particle emitters.")
+                    .defineInRange("maxImpactEmitters", 48, 0, 128);
+            maxDecals = builder.defineInRange("maxDecals", 192, 0, 512);
+            maxDecalsPerChunk = builder.defineInRange("maxDecalsPerChunk", 24, 0, 128);
+            decalLifetimeScale = builder.comment("Scale mark lifetime and fade duration. Cooling stays in real ticks.")
+                    .defineInRange("decalLifetimeScale", 1.0, 0.1, 4.0);
+            impactGlowStrength = builder.comment("Opacity of the hot mask over the scorch.")
+                    .defineInRange("impactGlowStrength", 1.0, 0.0, 1.0);
             builder.pop();
 
             builder.push("visual");

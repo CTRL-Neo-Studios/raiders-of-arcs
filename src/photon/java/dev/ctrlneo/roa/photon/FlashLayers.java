@@ -13,6 +13,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.logging.LogUtils;
 import dev.ctrlneo.roa.Roa;
+import dev.ctrlneo.roa.RoaConfig;
 import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.GameRenderer;
@@ -138,7 +139,7 @@ public final class FlashLayers {
             int alpha = Math.round(a * strength);
             visible |= alpha > 0;
             if (!world) {
-                float gain = alpha / 255f;
+                float gain = alpha / 255f * RoaConfig.CLIENT.exposureStrength.get().floatValue();
                 exposureRed = Math.max(exposureRed, Math.round((exposureColor >> 16) * gain));
                 exposureGreen = Math.max(exposureGreen, Math.round(((exposureColor >> 8) & 255) * gain));
                 exposureBlue = Math.max(exposureBlue, Math.round((exposureColor & 255) * gain));

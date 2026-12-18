@@ -40,7 +40,7 @@ final class ProjectileRibbon extends TrailEmitter {
     private Vec3 start, end;
     private Vec3 launchOffset = Vec3.ZERO;
     private Vec3 worldForward;
-    private boolean reported, handPass, verifiedLaunch;
+    private boolean reported, handPass, launched;
 
     static ProjectileRibbon create(ResourceLocation id, ClientLevel level, Vec3 origin) {
         var fx = FXHelper.getFX(id);
@@ -101,6 +101,7 @@ final class ProjectileRibbon extends TrailEmitter {
         if (!handPass) super.prepareRenderPass(buffer);
     }
 
+    boolean launched() { return launched; }
     void setHandPass(boolean handPass) { this.handPass = handPass; }
 
     // In third person the displayed barrel can tilt away from the camera's look vector.
@@ -129,9 +130,9 @@ final class ProjectileRibbon extends TrailEmitter {
         worldForward = forward != null && forward.lengthSqr() > .99 ? forward : null;
         trailParticle.clearHistory();
         advance();
-        if (PROBE && !handPass && !verifiedLaunch) {
-            verifiedLaunch = true;
-            LogUtils.getLogger().info("Photon anchored world trail at {}", socket);
+        if (!handPass && !launched) {
+            launched = true;
+            if (PROBE) LogUtils.getLogger().info("Photon anchored world trail at {}", socket);
         }
     }
 
@@ -153,7 +154,9 @@ final class ProjectileRibbon extends TrailEmitter {
             pass.prepareStatus(pipeline);
             try {
                 boolean drew = pass.drawParticles(pipeline, List.of(trailParticle), camera, partial);
-                if (PROBE && drew && !verifiedLaunch && pose != null) {
+                if (!drew || launched || pose == null) return;
+                launched = true;
+                if (PROBE) {
                     var tails = trailParticle.getRenderTails();
                     // Photon trims the tail once it has travelled beyond the authored length.
                     var tail = config.getMaxLength() > 0 && partial * start.distanceTo(end) > config.getMaxLength()
@@ -164,7 +167,6 @@ final class ProjectileRibbon extends TrailEmitter {
                     var expected = projection.transformProject(view.eye(socket).origin().toVector3f());
                     if (!(expected.distance(actual) < .001f))
                         throw new AssertionError("Projected trail missed " + socket + " by " + expected.distance(actual));
-                    verifiedLaunch = true;
                     LogUtils.getLogger().info("Photon aligned hand trail {} at yaw {} pitch {}", socket, camera.getYRot(), camera.getXRot());
                 }
             } finally {

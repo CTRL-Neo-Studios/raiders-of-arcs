@@ -158,6 +158,10 @@ final class PeerClient {
                     new ServerData("Motion test", address, ServerData.Type.OTHER), false, null);
             return;
         }
+        if (PeerRun.BENCHMARK != null) {
+            if (EffectBenchmark.tick(mc)) finish(mc);
+            return;
+        }
         if (checkingCamera) {
             if (cameraChecked) {
                 require(lastPlayback != null && lastPlayback.released(), "Playback retained after deselection");
@@ -414,6 +418,10 @@ final class PeerClient {
     private static int impactFrame;
 
     static void captureFrame() {
+        if (PeerRun.BENCHMARK != null) {
+            EffectBenchmark.frame();
+            return;
+        }
         if (watching || worldTick > 0) {
             var mc = Minecraft.getInstance();
             if (mc.level == null) return;

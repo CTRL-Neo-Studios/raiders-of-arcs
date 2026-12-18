@@ -4,6 +4,7 @@ import com.lowdragmc.photon.client.fx.FXHelper;
 import com.mojang.logging.LogUtils;
 import dev.ctrlneo.roa.Roa;
 import dev.ctrlneo.roa.RoaConfig;
+import dev.ctrlneo.roa.foundation.client.EffectQuality;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -38,7 +39,7 @@ public final class ImpactEffects {
     static void receive(ImpactPacket packet) {
         var level = Minecraft.getInstance().level;
         var hit = packet.hit();
-        if (level == null || !PhotonEffects.enabled || !level.hasChunkAt(hit.getBlockPos())
+        if (level == null || !PhotonEffects.enabled() || !level.hasChunkAt(hit.getBlockPos())
                 || Block.getId(level.getBlockState(hit.getBlockPos())) != packet.state()
                 || !seen.add(packet.source())) return;
         if (seen.size() > 512) seen.removeFirst();
@@ -54,7 +55,7 @@ public final class ImpactEffects {
     static String preview() {
         var mc = Minecraft.getInstance();
         var profile = heldProfile();
-        if (!PhotonEffects.enabled || profile == null || mc.level == null)
+        if (!PhotonEffects.enabled() || profile == null || mc.level == null)
             return "Enable /weaponfx on and hold an item with an impact profile.";
         if (!(mc.hitResult instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK)
             return "Look at a block within reach.";
@@ -65,11 +66,7 @@ public final class ImpactEffects {
 
     private static int limit() {
         if (!RoaConfig.CLIENT.impactParticles.get()) return 0;
-        return switch (Minecraft.getInstance().options.particles().get()) {
-            case ALL -> 48;
-            case DECREASED -> 16;
-            case MINIMAL -> 0;
-        };
+        return EffectQuality.budget(RoaConfig.CLIENT.maxImpactEmitters.get(), 16);
     }
 
     private static ImpactProfiles.Surface play(ClientLevel level, ResourceLocation profile, BlockHitResult hit) {
@@ -111,6 +108,10 @@ public final class ImpactEffects {
     public static void tick(ClientTickEvent.Post event) {
         var mc = Minecraft.getInstance();
         if (mc.level == null || mc.isPaused()) return;
+        if (!PhotonEffects.enabled()) {
+            if (!seen.isEmpty() || !bursts.isEmpty() || marks.size() > 0) clear();
+            return;
+        }
         bursts.removeIf(SocketBurst::finished);
         trim(limit());
         if (RoaConfig.CLIENT.impactDecals.get()) marks.tick(mc.level);

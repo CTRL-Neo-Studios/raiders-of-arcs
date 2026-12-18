@@ -118,7 +118,7 @@ During the launch tick the owner uses the animated hand socket after aim alignme
 
 The item ID travels with each tracked tracer and survives slot changes. Minecraft caps the motion components in its entity spawn packet. RoA includes the original visual displacement in the initial entity data so a diagonal launch keeps its direction. After that, the renderer uses the server position samples Minecraft already sends. No extra per-frame or per-tick effect packets are sent. [ProjectileRibbon](../src/photon/java/dev/ctrlneo/roa/photon/ProjectileRibbon.java) uses Photon’s CPU trail renderer with a local origin for precision. Keep one Trail Emitter in Window mode with positive time, zero start delay, a material and no timeline. The entity controls the lifetime and position. The adapter samples once per tick, interpolates the head per frame and limits history to 16 ticks.
 
-[ProjectileTrails](../src/photon/java/dev/ctrlneo/roa/photon/ProjectileTrails.java) allows up to 64 ribbons on All or 24 on Decreased, including the preview. Minimal, `/weaponfx off`, missing or unsupported definitions, no binding and excess trails use the original particle path. A position jump over 16 blocks starts fresh. Entity removal, world unload and resource reload clear the relevant history.
+[ProjectileTrails](../src/photon/java/dev/ctrlneo/roa/photon/ProjectileTrails.java) allows up to 64 ribbons on All or 24 on Decreased, including the preview. Minimal, hidden trails and a full Photon budget suppress new ribbons. `/weaponfx off`, missing or unsupported definitions, unknown tracer sockets and unbound items use simple particles when trails are visible. Each launch waits for its own hand draw or world socket before releasing the first segment, with one extra tick for a missed frame. A position jump over 16 blocks starts fresh. Entity removal, world unload and resource reload clear the relevant history.
 
 ### Block impacts and cooling decals
 
@@ -176,7 +176,7 @@ The [sprites](../src/photon/resources/assets/roa/textures/fx/rattler) include a 
 
 Use one non-looping world-space emitter per smoke, particle or cartridge file. World particles sample the Minecraft light map at their interpolated positions. Keep Fixed Light and Light Emission disabled in the editor to match gameplay. The adapter disables both overrides for world effects. Keep collision off for smoke. Cartridges support solid blocks only. The adapter recycles the oldest at 30 live cartridges on full quality or 10 on decreased. Level geometry can occlude these particles and the hand draws over them.
 
-Flash layers are non-looping local particle emitters in Vertical render mode with one texture material each. Photon simulates the particles and generates vertices. RoA draws them in the selected pass. Only the first-person flash drives pre-HUD exposure from its alpha, `exposure_color` and `flashStrength`. Custom Photon shaders and post-processing do not transfer to the hand pass. The socket adapter does not support FX timelines, trails or nested emitters. Projectile trails use the separate world binding above.
+Flash layers are non-looping local particle emitters in Vertical render mode with one texture material each. Photon simulates the particles and generates vertices. RoA draws them in the selected pass. Only the first-person flash drives pre-HUD exposure from its alpha, `exposure_color`, `flashStrength` and `exposureStrength`. Custom Photon shaders and post-processing do not transfer to the hand pass. The socket adapter does not support FX timelines, trails or nested emitters. Projectile trails use the separate world binding above.
 
 Run `./gradlew.bat checkMotionPeers --configuration-cache --parallel --max-workers=5` for the isolated two-client check. It checks the supplied layer and particle counts, repeated bottle releases, a cartridge impact, isolated previews, socket motion, expiry and cleanup. If you change the layer or particle counts, update the expected counts in [motion-checks.gradle](../gradle/motion-checks.gradle). Review `first-person-flash.png`, `kettle-vent.png`, `photon-*.png` and `rattler-shell.png` under `build/motion-checks/peers/`.
 
@@ -184,7 +184,7 @@ Add `-PphotonCapture` to the peer check to capture the Rattler sequence at night
 
 ## Remaining effects
 
-Kettle and Rattler have first-person effects, world effects, projectile trails and material impacts in the regular RoA build. Next, continue with [animator authoring](animator-authoring.md). [CtrlMotion distribution](animation-library.md) is a separate release track.
+Kettle, Rattler and Ferro have first-person effects, world effects, projectile trails and material impacts in the regular RoA build. Next, continue with [animator authoring](animator-authoring.md). [CtrlMotion distribution](animation-library.md) is a separate release track.
 
 ### 1. Third-person and multiplayer effects — implemented
 
@@ -204,15 +204,53 @@ See [block impacts and cooling decals](#block-impacts-and-cooling-decals) for au
 
 RoA requires **Photon and LDLib2** on both physical sides. Install them alongside AzureLib on the server and every client. The pinned NeoForge 1.21.1 builds are Photon 2.2.13 and LDLib2 2.2.51. Photon includes KilaGraph. CtrlMotion remains independent of both new dependencies.
 
-The normal Gradle build compiles `src/photon/java` and packages `src/photon/resources` as part of RoA. The external mods remain separate downloads. Only CtrlMotion is nested in the RoA jar. Editor projects stay in `art/vfx`. The `/weaponfx off` command selects simpler local visuals while all dependencies stay installed.
+**Implemented.** The normal Gradle build compiles `src/photon/java` and packages `src/photon/resources` as part of RoA. The external mods remain separate downloads. Only CtrlMotion is nested in the RoA jar. Editor projects stay in `art/vfx`. The `/weaponfx off` command selects simpler local visuals while all dependencies stay installed.
 
 Run `./gradlew.bat build checkMotionRelease` for the bundle, packaged client, dedicated server and library compatibility checks. Run `./gradlew.bat checkMotionPeers --parallel --max-workers=5` separately for multiplayer.
 
-**Follow-up checks**
+#### Client effects settings
 
-- Verify missing resources and the built-in visuals on both weapons. Consider a persistent client preference for the existing toggle.
-- Compare median and 95th-percentile frame times for the same recorded scene with built-in and Photon effects, including cold startup, sustained bursts and the decal budget. Existing visual checks establish behavior only. Record measurements before choosing release defaults for quality.
+Edit `[visualEffects]` in `config/roa-client.toml` on the client. The existing `[accessibility]` switches still apply. For example, set `exposureStrength = 0.0` to keep the muzzle sprite without brightening the screen, or `impactGlowStrength = 0.0` to start with a cold scorch.
 
-**Acceptance check.** Verify the packaged client and dedicated server with the pinned dependencies. Repeat the owner and observer checks under load.
+| Key | Default | Behavior |
+| --- | --- | --- |
+| `photonEffects` | true | `/weaponfx off` and `/weaponfx on` save this preference. Off selects the built-in hand effects and simple tracers, with no Photon world effects or impact marks. |
+| `particleQuality` | AUTO | Follow Minecraft particles. REDUCED and MINIMAL can lower quality further. Minimal suppresses smoke, particles, cartridges and trails. Flash and decals have separate controls. |
+| `exposureStrength` | 1.0 | Multiply the authored first-person screen gain by 0–1. |
+| `maxCartridges` | 30 | Per weapon, 0–30. Reduced caps Photon at 10. Built-in caps are 24 and 8. |
+| `showTrails` | true | Applies to ribbons and simple tracers. |
+| `maxTrails` | 64 | 0–128 concurrent ribbons including the preview. Reduced caps at 24. Zero hides all trails. |
+| `maxImpactEmitters` | 48 | 0–128 simultaneous bursts. Reduced caps at 16. |
+| `maxDecals` / `maxDecalsPerChunk` | 192 / 24 | 0–512 total and 0–128 per chunk. Lowering these trims the oldest marks. Zero disables marks. |
+| `decalLifetimeScale` | 1.0 | Multiply lifetime and final fade by 0.1–4. The authored cooling time stays fixed. |
+| `impactGlowStrength` | 1.0 | Scale the opacity of the hot mask by 0–1. |
+
+**Recovery checks.** The instrumented client deliberately loads a missing and a malformed `.fx` and an unknown socket. Warnings for those fixtures are expected. Each failed binding stops until reload while the healthy sibling remains usable. Invalid material tables retain their previous valid definition where available. Missing scorch or glow textures suppress only the affected visual. The packaged client also compares the 20 checked-in Photon projects with their exports. The regular peer run checks live budgets, block replacement, chunk unload and expiry.
+
+#### Two-client benchmark
+
+Run each command separately. Read `FX benchmark` in each client log or copy `build/motion-checks/peers/timings*.signal` before the next run.
+
+```powershell
+.\gradlew.bat checkMotionPeers --configuration-cache --parallel --max-workers=5 -PphotonBenchmark=builtin
+.\gradlew.bat checkMotionPeers --configuration-cache --parallel --max-workers=5 -PphotonBenchmark=photon
+```
+
+The [benchmark](../src/motionProbe/java/dev/ctrlneo/motionprobe/EffectBenchmark.java) starts two fresh 854×480 clients with VSync off, All particles and a loopback GameTest server. After 50 warmup ticks, both players receive three Rattler shot cues, then 80 more at two-tick intervals. Each pair of shots adds a tracked tracer and a floor impact. The cold window covers the first 20 client ticks after the start signal, including first use. Sustained sampling starts on client tick 31 and ends at the server reload signal. Samples measure elapsed time between rendered frames. Both clients then reload resources with active effects and fire Rattler, Kettle and Ferro again.
+
+Two runs per mode on Radeon 890M graphics, Java 21.0.8 and NeoForge 21.1.268. The second pair reversed the launch order and moved the separate decal limit check outside the timed run. Times are milliseconds per frame. Lower is better.
+
+| Pair | Mode and client | Cold frames | Cold median / p95 | Sustained frames | Sustained median / p95 | Peak shells |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | Built-in owner | 74 | 9.43 / 28.60 | 1549 | 3.41 / 14.63 | 16 |
+| 1 | Built-in observer | 75 | 9.85 / 27.26 | 1452 | 3.70 / 15.36 | 16 |
+| 1 | Photon owner | 138 | 6.15 / 15.33 | 1698 | 3.94 / 10.99 | 18 |
+| 1 | Photon observer | 141 | 5.91 / 15.70 | 1757 | 3.81 / 10.49 | 18 |
+| 2 | Photon owner | 169 | 4.89 / 11.91 | 2174 | 3.10 / 8.19 | 18 |
+| 2 | Photon observer | 155 | 4.77 / 14.33 | 2259 | 2.98 / 7.76 | 18 |
+| 2 | Built-in owner | 314 | 2.37 / 7.76 | 3205 | 1.78 / 8.19 | 16 |
+| 2 | Built-in observer | 316 | 2.50 / 7.08 | 3023 | 1.86 / 8.19 | 16 |
+
+Keep Photon enabled with AUTO and the existing full-quality caps. Within each pair, Photon added 0.11–1.32 ms to the sustained median. Its sustained p95 stayed below 11 ms in both runs. Both clients shared one GPU and startup load varied considerably. These samples cannot predict performance with shaders, higher resolutions or crowded servers. The separate decal test inserts 324 contacts across nine chunks to exercise the full 192-mark limit.
 
 See [NeoForge's particle documentation](https://docs.neoforged.net/docs/1.21.1/resources/client/particles/) for client providers and sprites.

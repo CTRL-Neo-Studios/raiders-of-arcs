@@ -131,6 +131,43 @@ final class PeerHost {
         test.getLevel().addFreshEntity(visual);
     }
 
+    private int benchmarkTick;
+    private int benchmarkWeapon;
+
+    private void benchmark() {
+        if (!PeerRun.read("Owner").isEmpty() && !PeerRun.read("Observer").isEmpty()) {
+            MotionProbe.passed();
+            test.succeed();
+            return;
+        }
+        if (owner == null || observer == null) return;
+        if (benchmarkTick == 0) {
+            if (PeerRun.read("readyOwner").isEmpty() || PeerRun.read("readyObserver").isEmpty()) return;
+            PeerRun.signal("burst", "start");
+        }
+        int t = benchmarkTick++;
+        // Two simultaneous streams. Both clients receive the same impacts and tracked tracers.
+        if ((t < 6 || (t >= 30 && t < 190)) && t % 2 == 0) {
+            for (var player : java.util.List.of(owner, observer)) {
+                var stack = player.getMainHandItem();
+                var key = RoaDataComponents.GUN_STATE.get();
+                stack.set(key, stack.get(key).fired(t + 1));
+                RoaPackets.sendToPlayer(player, new ShotMotionPacket(AzItemIdentity.peek(stack), t + 1, .4f, .2f));
+            }
+            visualTracer(owner.getMainHandItem(), false);
+            int cell = t / 2 % 48;
+            impact(origin.offset(cell % 8 - 4, -1, cell / 8 - 3), Direction.UP);
+        }
+        // After timing, exercise both clients' reloaded profiles, including Ferro.
+        if (t == 190) PeerRun.signal("reload", "now");
+        if (benchmarkWeapon < 3 && !PeerRun.read("fireOwner" + benchmarkWeapon).isEmpty()
+                && !PeerRun.read("fireObserver" + benchmarkWeapon).isEmpty()) {
+            for (var player : java.util.List.of(owner, observer))
+                RoaPackets.sendToPlayer(player, new ShotMotionPacket(AzItemIdentity.peek(player.getMainHandItem()), t, .4f, .2f));
+            benchmarkWeapon++;
+        }
+    }
+
     private void tick() {
         // GameTestServer normally sprints through ticks. Match the real clients'
         // 20 Hz clock, without accumulating catch-up work after a slow frame.
@@ -149,6 +186,17 @@ final class PeerHost {
             if (local ? player == owner : player == observer) continue;
             player.teleportTo(test.getLevel(), origin.getX() + .5, origin.getY(), origin.getZ() + (local ? -2 : 2),
                     local ? 0 : 180, 0);
+            if (PeerRun.BENCHMARK != null) {
+                if (local) owner = player;
+                else observer = player;
+                int slot = 0;
+                for (var gun : java.util.List.of(RoaItems.RATTLER.get(), RoaItems.KETTLE.get(), RoaItems.FERRO.get())) {
+                    var stack = gun.getDefaultInstance();
+                    AzItemIdentity.getOrCreate(stack);
+                    player.getInventory().setItem(slot++, stack);
+                }
+                continue;
+            }
             if (local) {
                 owner = player;
                 for (int i = 0; i < 2; i++) {
@@ -164,6 +212,10 @@ final class PeerHost {
             } else {
                 observer = player;
             }
+        }
+        if (PeerRun.BENCHMARK != null) {
+            benchmark();
+            return;
         }
         if (owner != null) {
             if (!impactsStarted && !PeerRun.read("impactWall").isEmpty()) {

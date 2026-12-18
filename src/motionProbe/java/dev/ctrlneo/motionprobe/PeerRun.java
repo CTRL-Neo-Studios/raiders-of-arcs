@@ -10,6 +10,8 @@ import java.nio.file.StandardCopyOption;
 final class PeerRun {
     static final String ROLE = System.getProperty("motionprobe.role", "");
 
+    static final String BENCHMARK = System.getProperty("motionprobe.benchmark");
+
     static boolean enabled() { return !ROLE.isEmpty(); }
 
     private static Path path(String signal) {

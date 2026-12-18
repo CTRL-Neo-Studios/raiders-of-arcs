@@ -8,13 +8,13 @@ import dev.ctrlneo.ctrlmotion.api.MarkerTimeline;
 import dev.ctrlneo.ctrlmotion.api.SocketTransform;
 import dev.ctrlneo.ctrlmotion.api.MotionFrame;
 import dev.ctrlneo.roa.RoaConfig;
+import dev.ctrlneo.roa.foundation.client.EffectQuality;
 import dev.ctrlneo.roa.foundation.client.RoaRigProfiles;
 import dev.ctrlneo.roa.foundation.client.renderer.FirstPersonEffects;
 import dev.ctrlneo.roa.photon.EffectProfiles.Binding;
 import dev.ctrlneo.roa.photon.EffectProfiles.Type;
 import dev.ctrlneo.roa.photon.EffectProfiles.Visibility;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.ParticleStatus;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
@@ -29,7 +29,8 @@ import java.util.Map;
 
 /** Mutable state is scoped to one equipped playback. Only the binding descriptions are shared. */
 final class PhotonEffects implements FirstPersonEffects.Style {
-    static boolean enabled = true;
+    static boolean enabled() { return RoaConfig.CLIENT.photonEffects.get(); }
+
     final ResourceLocation item;
     private final boolean world;
     final List<Track> tracks;
@@ -51,15 +52,6 @@ final class PhotonEffects implements FirstPersonEffects.Style {
     @Override public int smokeRequests() { return puffs; }
     @Override public int flashFrames() { return flashes; }
 
-    private static int limit() {
-        if (!RoaConfig.CLIENT.firstPersonShells.get()) return 0;
-        return switch (Minecraft.getInstance().options.particles().get()) {
-            case MINIMAL -> 0;
-            case DECREASED -> 10;
-            default -> 30;
-        };
-    }
-
     private void trim(int capacity) {
         while (cartridges.size() > capacity) cartridges.removeFirst().stopEffect(true);
     }
@@ -75,15 +67,15 @@ final class PhotonEffects implements FirstPersonEffects.Style {
     }
 
     boolean update(double time, Map<String, SocketTransform> sockets, List<MarkerTimeline.Hit> markers) {
-        if (!enabled || time < now || generation != FXHelper.generation()) {
+        if (!enabled() || time < now || generation != FXHelper.generation()) {
             clear();
             generation = FXHelper.generation();
         }
-        if (!enabled) return false;
+        if (!enabled()) return false;
         now = time;
         pending.clear();
         cartridges.removeIf(SocketBurst::finished);
-        trim(limit());
+        trim(EffectQuality.cartridges(30));
         for (var track : tracks) {
             if (track.failed == generation) continue;
             if (!sockets.containsKey(track.binding.socket())) {
@@ -177,9 +169,9 @@ final class PhotonEffects implements FirstPersonEffects.Style {
         boolean allowed() {
             return switch (binding.type()) {
                 case FLASH -> RoaConfig.CLIENT.flashStrength.get() > 0;
-                case CARTRIDGE -> limit() > 0;
+                case CARTRIDGE -> EffectQuality.cartridges(30) > 0;
                 case SMOKE, PARTICLE -> (binding.type() != Type.SMOKE || RoaConfig.CLIENT.firstPersonSmoke.get())
-                        && Minecraft.getInstance().options.particles().get() != ParticleStatus.MINIMAL;
+                        && EffectQuality.particles();
             };
         }
 
@@ -272,7 +264,7 @@ final class PhotonEffects implements FirstPersonEffects.Style {
                 plume = burst;
                 followed = true;
             } else if (binding.type() == Type.CARTRIDGE) {
-                trim(limit() - 1);
+                trim(EffectQuality.cartridges(30) - 1);
                 cartridges.addLast(burst);
                 if (!manual) emitted++;
             } else if (binding.type() == Type.SMOKE) {

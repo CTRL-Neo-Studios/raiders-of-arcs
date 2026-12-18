@@ -1,5 +1,6 @@
 package dev.ctrlneo.roa.photon;
 
+import dev.ctrlneo.roa.RoaConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -21,7 +22,7 @@ import java.util.Map;
 
 /** The opaque world is already drawn. Project two pixel masks onto the actual collision face. */
 final class ImpactDecals {
-    private static final int MAX_TOTAL = 192, MAX_CHUNK = 24;
+    private int lastChunkLimit = Integer.MAX_VALUE;
     private final ArrayList<Mark> active = new ArrayList<>();
     private final Map<ResourceLocation, RenderType> glowPasses = new HashMap<>();
 
@@ -38,11 +39,27 @@ final class ImpactDecals {
 
     void tick(ClientLevel level) {
         long now = level.getGameTime();
-        active.removeIf(mark -> now - mark.born >= mark.style.lifetime() || !level.hasChunkAt(mark.block)
+        double scale = RoaConfig.CLIENT.decalLifetimeScale.get();
+        active.removeIf(mark -> now - mark.born >= mark.style.lifetime() * scale || !level.hasChunkAt(mark.block)
                 || level.getBlockState(mark.block) != mark.state);
+        int chunkLimit = RoaConfig.CLIENT.maxDecalsPerChunk.get();
+        if (chunkLimit < lastChunkLimit && active.size() > chunkLimit) {
+            var counts = new HashMap<Long, Integer>();
+            for (int i = active.size() - 1; i >= 0; i--)
+                if (counts.merge(active.get(i).chunk, 1, Integer::sum) > chunkLimit) active.remove(i);
+        }
+        lastChunkLimit = chunkLimit;
+        trim(RoaConfig.CLIENT.maxDecals.get());
+    }
+
+    private void trim(int limit) {
+        if (active.size() > limit) active.subList(0, active.size() - limit).clear();
     }
 
     void add(ClientLevel level, BlockHitResult hit, BlockState state, ImpactProfiles.Decal style) {
+        int chunkLimit = RoaConfig.CLIENT.maxDecalsPerChunk.get();
+        int total = RoaConfig.CLIENT.maxDecals.get();
+        if (total == 0 || chunkLimit == 0) return;
         var pos = hit.getBlockPos();
         var face = hit.getDirection();
         var normal = Vec3.atLowerCornerOf(face.getNormal());
@@ -65,9 +82,9 @@ final class ImpactDecals {
                 var other = active.get(i);
                 if (other.chunk != chunk) continue;
                 if (other.face == face && other.point.distanceToSqr(hit.getLocation()) < .0004) active.remove(i);
-                else if (++count >= MAX_CHUNK) active.remove(i);
+                else if (++count >= chunkLimit) active.remove(i);
             }
-            if (active.size() >= MAX_TOTAL) active.removeFirst();
+            trim(total - 1);
             active.add(new Mark(pos, state, chunk, face, hit.getLocation(), right, up, left, bottom, width, height,
                     style, level.getGameTime()));
             return;
@@ -85,17 +102,20 @@ final class ImpactDecals {
         var camera = event.getCamera().getPosition();
         double now = mc.level.getGameTime() + (double) event.getPartialTick().getGameTimeDeltaPartialTick(true);
         var pose = event.getPoseStack().last();
+        float scale = RoaConfig.CLIENT.decalLifetimeScale.get().floatValue();
+        float glow = RoaConfig.CLIENT.impactGlowStrength.get().floatValue();
         // The glow is a separate mask over the world-lit scorch. Stop submitting it at the end of cooling.
         for (int pass = 0; pass < 2; pass++) {
             boolean hot = pass == 1;
+            if (hot && glow == 0) break;
             for (var mark : active) {
                 var style = mark.style;
                 float age = Math.max(0, (float)(now - mark.born));
-                if (age >= style.lifetime() || (hot && (age >= style.cooling() || style.glow() == null))) continue;
+                if (age >= style.lifetime() * scale || (hot && (age >= style.cooling() || style.glow() == null))) continue;
                 var normal = mark.face.getNormal();
                 var point = mark.point.subtract(camera);
                 if (point.lengthSqr() > 48 * 48 || point.get(mark.face.getAxis()) * mark.face.getAxisDirection().getStep() >= 0) continue;
-                float opacity = style.fade() == 0 ? 1 : Math.min(1, (style.lifetime() - age) / style.fade());
+                float opacity = style.fade() == 0 ? 1 : Math.min(1, (style.lifetime() - age / scale) / style.fade());
                 int color = 0xffffff;
                 int light = 0;
                 RenderType type;
@@ -103,7 +123,7 @@ final class ImpactDecals {
                     float t = age / style.cooling();
                     color = mix(style.hot(), style.ember(), Math.min(1, t * 1.8f));
                     float fade = Math.max(0, (t - .32f) / .68f);
-                    opacity *= 1 - fade * fade * (3 - 2 * fade);
+                    opacity *= glow * (1 - fade * fade * (3 - 2 * fade));
                     // Entity emissive shaders still apply directional shading. Keep the initial glow
                     // equally bright on ceilings, floors and walls, without driving screen exposure.
                     type = glowPasses.computeIfAbsent(style.glow(), FlashLayers::unlit);

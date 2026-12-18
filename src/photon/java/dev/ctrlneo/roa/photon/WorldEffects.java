@@ -60,7 +60,7 @@ public final class WorldEffects {
     public static void stage(RenderLevelStageEvent event) {
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY) {
             var mc = Minecraft.getInstance();
-            if (mc.level == null || mc.player == null || !PhotonEffects.enabled) {
+            if (mc.level == null || mc.player == null || !PhotonEffects.enabled()) {
                 clear();
                 return;
             }
