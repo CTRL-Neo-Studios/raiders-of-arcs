@@ -94,7 +94,7 @@ public class RoaItems {
             .fireModes(GunFireMode.SINGLE_FIRE)
             .startsEmpty()
             .gunRenderer()
-            .stats(9, 0.98f, 1f, 2f, 6, 81, 0.85f, 0.3f, 0.2f, 0.8f)
+            .stats(9, 0.98f, 3f, 3f, 200, 81, 0.85f, 0.3f, 0.2f, 0.8f)
             .reloadOneShot(2.5f)
             .animatorController(new FerroGunAnimatorController())
             .levelConfig(GunLevelConfig.builder()
