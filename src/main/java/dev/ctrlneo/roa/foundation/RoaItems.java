@@ -1,6 +1,7 @@
 package dev.ctrlneo.roa.foundation;
 
 import dev.ctrlneo.roa.Roa;
+import dev.ctrlneo.roa.foundation.animations.controller.guns.FerroGunAnimatorController;
 import dev.ctrlneo.roa.foundation.animations.controller.guns.KettleGunAnimatorController;
 import dev.ctrlneo.roa.foundation.animations.controller.guns.RattlerGunAnimatorController;
 import dev.ctrlneo.roa.foundation.data.components.GunAttributeModifier;
@@ -58,7 +59,7 @@ public class RoaItems {
             .fireModes(GunFireMode.AUTOMATIC_FIRE, GunFireMode.SINGLE_FIRE)
             .startsEmpty()
             .gunRenderer()
-            .stats(3f, 1.6f, 2f, 0.9f, 400, 56, 0.6f, 0.15f, 0.2f, 0.8f)  // Removed reloadSpeed - now in .reloadSequential()
+            .stats(3f, 0.93f, 2f, 0.9f, 400, 56, 0.6f, 0.15f, 0.2f, 0.8f)  // Removed reloadSpeed - now in .reloadSequential()
             .animatorController(new RattlerGunAnimatorController())
             .reloadSequential(4, 0.7f)
             .levelConfig(GunLevelConfig.builder()
@@ -88,6 +89,31 @@ public class RoaItems {
                     .build())
             .register();
 
+    public static final DeferredItem<GunItem> FERRO = GunRegistryHelper.gun("ferro")
+            .ammo(AmmoType.HEAVY, 1)
+            .fireModes(GunFireMode.SINGLE_FIRE)
+            .startsEmpty()
+            .gunRenderer()
+            .stats(9, 0.98f, 1f, 2f, 6, 81, 0.85f, 0.3f, 0.2f, 0.8f)
+            .reloadOneShot(2.5f)
+            .animatorController(new FerroGunAnimatorController())
+            .levelConfig(GunLevelConfig.builder()
+                    .maxLevel(4)
+                    .level(2, LevelModifiers.builder()
+                            .multiplyBase(GunAttributeModifier.GunAttribute.RELOAD_SPEED, 0.9f)
+                            .add(GunAttributeModifier.GunAttribute.ACCURACY, 0.005f)
+                            .build())
+                    .level(3, LevelModifiers.builder()
+                            .multiplyBase(GunAttributeModifier.GunAttribute.RELOAD_SPEED, 0.95f)
+                            .add(GunAttributeModifier.GunAttribute.ACCURACY, 0.005f)
+                            .build())
+                    .level(4, LevelModifiers.builder()
+                            .multiplyBase(GunAttributeModifier.GunAttribute.RELOAD_SPEED, 0.95f)
+                            .add(GunAttributeModifier.GunAttribute.ACCURACY, 0.005f)
+                            .build())
+                    .build())
+            .register();
+
     public static final DeferredHolder<CreativeModeTab, CreativeModeTab> ROA_TAB =
             Roa.CREATIVE_MODE_TABS.register("roa_tab", () -> CreativeModeTab.builder()
                     .title(Component.translatable("itemGroup.roa"))
@@ -104,6 +130,7 @@ public class RoaItems {
                         // Add guns with default components (loaded or empty as configured)
                         output.accept(RoaItems.KETTLE.get().getDefaultInstance());
                         output.accept(RoaItems.RATTLER.get().getDefaultInstance());
+                        output.accept(RoaItems.FERRO.get().getDefaultInstance());
                     }).build());
 
     public static void register() {

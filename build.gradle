@@ -32,17 +32,10 @@ base {
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
-// Opt-in development experiment. Keep the adapter and its dependencies out of shipped jars.
-def photonPrototype = providers.gradleProperty('photonPrototype').isPresent()
-if (photonPrototype) {
-    sourceSets.create('photon') {
-        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
-    }
-    dependencies {
-        photonImplementation 'maven.modrinth:photon-editor:nnAJpwl4' // 2.2.13, includes KilaGraph
-        photonImplementation 'maven.modrinth:ldlib:DrfVVKAZ' // LDLib2 2.2.51
-    }
-    configurations.runtimeClasspath.extendsFrom(configurations.photonImplementation)
+// Keep the effect integration and its authored assets together in the normal RoA artifact.
+sourceSets.main {
+    java.srcDir 'src/photon/java'
+    resources.srcDir 'src/photon/resources'
 }
 
 // Exercise production mod discovery without loading source directories or
@@ -130,7 +123,6 @@ neoForge {
         // but multi mod projects should define one per mod
         "${mod_id}" {
             sourceSet(sourceSets.main)
-            if (photonPrototype) sourceSet(sourceSets.photon)
         }
         ctrlmotion {
             sourceSet(project(':ctrlmotion').sourceSets.main)
@@ -200,6 +192,8 @@ dependencies {
     // implementation project(":myproject")
 
     implementation "mod.azure.azurelib:azurelib-neo-${minecraft_version}:${azurelib_version}"
+    implementation "maven.modrinth:photon-editor:${photon_file_id}" // includes KilaGraph
+    implementation "maven.modrinth:ldlib:${ldlib2_file_id}"
     // Dev runs already bind the module's main source set. Avoid adding a
     // second copy as a runtime JAR, which would also mask broken bundles.
     jarJar(compileOnly(motionModule) {
@@ -235,8 +229,16 @@ def checkMotionBundle = tasks.register('checkMotionBundle') {
             def entry = matches.first()
             assert entry.version.artifactVersion == expectedVersion && entry.version.range == expectedRange
             assert zip.getInputStream(zip.getEntry(entry.path)).bytes == library.get().asFile.bytes
-            assert !nested.any { it.identifier.group == 'mod.azure.azurelib' }
+            assert !nested.any { it.identifier.group in ['mod.azure.azurelib', 'maven.modrinth'] }
             assert !zip.entries().any { it.name.startsWith('dev/ctrlneo/ctrlmotion/') }
+            assert zip.getEntry('dev/ctrlneo/roa/photon/EffectProfiles.class')
+            assert zip.getEntry('assets/roa/impact_profiles/standard.json')
+            for (def item : ['kettle', 'rattler']) {
+                assert zip.getEntry("assets/roa/weapon_fx/${item}.json")
+                assert zip.getEntry("assets/roa/fx/${item}/muzzle_fire.fx")
+            }
+            assert !zip.getEntry('dev/ctrlneo/roa/photon/ImpactCheck.class')
+            assert !zip.entries().any { it.name.endsWith('.fxproj') || it.name.startsWith('com/lowdragmc/') }
         }
     }
 }
@@ -247,6 +249,8 @@ tasks.named('check') { dependsOn checkMotionBundle, ':ctrlmotion:check' }
 var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
     var replaceProperties = [minecraft_version      : minecraft_version,
                              azurelib_version       : azurelib_version,
+                             photon_version         : photon_version,
+                             ldlib2_version         : ldlib2_version,
                              ctrlmotion_range       : ctrlmotion_range,
                              minecraft_version_range: minecraft_version_range,
                              neo_version            : neo_version,

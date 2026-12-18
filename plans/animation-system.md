@@ -52,7 +52,7 @@ The [authoring guide](../README.md#oriented-sockets-and-optics) describes the op
 
 ## Blockbench preview
 
-The [RoA Preview panel](../README.md#roa-preview-panel) supports clip playback, continuous sprint and aim weights, socket axes, host and optic overrides and camera controls. All preview transforms are scoped to one draw. Kettle's frame-zero socket matrices were compared with AzureLib and CtrlMotion for all combinations of 0, 0.5 and 1 on both sliders, with positional and oriented bindings. The Node test keeps representative reference positions. Live input timing and action layers still need in-game review.
+The [RoA Preview panel](../README.md#roa-preview-panel) supports clip playback, continuous sprint and aim weights, socket axes, host and optic overrides and camera controls. [Actions](../README.md#previewing-actions) adds masked fire, repeatable procedural gun and camera recoil, reload and unholster playback. All preview transforms are scoped to one draw. Kettle's frame-zero socket matrices were compared with AzureLib and CtrlMotion for all combinations of 0, 0.5 and 1 on both sliders, with positional and oriented bindings. The Node test keeps representative reference positions and checks Ferro recoil at partial and full ADS. Live input timing and weapon-specific recoil still need in-game review.
 
 ## Hand fitting prototype
 
@@ -66,7 +66,7 @@ Before switching a playable model to segmented arms, check elbow direction and s
 
 The local [playback inspector](../README.md#inspecting-animation-playback) records animation frames on demand. Reproduce a transition, freeze the history and inspect adjacent frames. The layers page shows running, muted and stopped clips. The sockets page reports the same model-space pivots that supply marker callbacks. A log dump includes full clip names, layer masks, matrices and hand bindings.
 
-The Photon prototype supports [third-person and multiplayer effects](first-person-effects.md#third-person-and-multiplayer-effects) and [projectile trails](first-person-effects.md#projectile-trails). The [visual effects roadmap](first-person-effects.md#remaining-effects) continues with impact effects and decals, then a Photon production decision. The proposed [animator authoring roadmap](animator-authoring.md) follows that work. Public distribution of CtrlMotion remains a separate track.
+RoA uses Photon for [third-person and multiplayer effects](first-person-effects.md#third-person-and-multiplayer-effects), [projectile trails](first-person-effects.md#projectile-trails) and [block impacts and cooling decals](first-person-effects.md#block-impacts-and-cooling-decals). See [Photon production integration](first-person-effects.md#4-photon-production-integration). The proposed [animator authoring roadmap](animator-authoring.md) follows that work. Public distribution of CtrlMotion remains a separate track.
 
 ## Checks to keep
 

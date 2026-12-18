@@ -18,7 +18,7 @@ Kettle and Rattler use a second marker, `shell_eject`, bound to an empty animate
 
 ## Photon effect profiles
 
-Run `./gradlew.bat -PphotonPrototype runClient` with Java 21. This adds Photon 2.2.13 and LDLib2 2.2.51 to the development run. Normal runs and published jars omit the adapter, effects and dependencies. CtrlMotion has no Photon dependency.
+Run `./gradlew.bat runClient` with Java 21. Gradle resolves Photon and LDLib2 automatically. For a packaged installation, see the [dependency policy](#4-photon-production-integration).
 
 ### Assign effects to an item
 
@@ -59,7 +59,7 @@ The [Kettle rig](../src/main/resources/assets/roa/ctrlmotion/rigs/kettle.json) f
 
 1. Hold Kettle and run `/weaponfx preview bottle_steam` for the isolated puff. Reload to judge timing. Try `/weaponfx preview burst`, `/weaponfx preview residual` and `/weaponfx trail` for the other previews.
 2. In creative single-player, open a [Kettle project](../art/vfx/kettle) with `/photon_editor`. Save the project and use **File → Export → Export FX (Definition Only)** to replace the matching [Kettle definition](../src/photon/resources/assets/roa/fx/kettle).
-3. Run `./gradlew.bat -PphotonPrototype processPhotonResources` and press F3+T. Include `processResources` if you changed the rig or geometry too.
+3. Run `./gradlew.bat processResources` and press F3+T.
 
 ### Third-person and multiplayer effects
 
@@ -88,7 +88,7 @@ Hold Rattler and run `/weaponfx trail` facing open space. A preview crosses the 
 
 1. Open [tracer.fxproj](../art/vfx/rattler/tracer.fxproj) in `/photon_editor` and select **Tracer ribbon**.
 2. Adjust **Color Over Trail** including alpha, **Width Over Trail**, or the material texture. The gradient runs from the oldest point to the head. Rattler starts with a transparent orange tail and a pale gold tip. **Time** retains four ticks of history. **Max Length** limits it to six blocks. **Length Fade** softens the cut at that limit.
-3. Save the project, then use **File → Export → Export FX (Definition Only)** to replace [tracer.fx](../src/photon/resources/assets/roa/fx/rattler/tracer.fx). Run `./gradlew.bat -PphotonPrototype processPhotonResources`, press F3+T and run `/weaponfx trail` again.
+3. Save the project, then use **File → Export → Export FX (Definition Only)** to replace [tracer.fx](../src/photon/resources/assets/roa/fx/rattler/tracer.fx). Run `./gradlew.bat processResources`, press F3+T and run `/weaponfx trail` again.
 
 To assign a trail, put `tracer` alongside `effects` in the item profile. A trail-only profile keeps the built-in marker effects.
 
@@ -110,14 +110,14 @@ The item ID travels with each tracked tracer and survives slot changes. Minecraf
 
 ### Block impacts and cooling decals
 
-With the prototype enabled, hold Kettle or Rattler, look at a nearby block and run `/weaponfx impact`. This local preview reads the block under the crosshair and lists the material and effect IDs in chat. It leaves the block intact. Compare iron, oak planks, stone, glass, dirt and white wool. Wool uses the default.
+Hold Kettle or Rattler, look at a nearby block and run `/weaponfx impact`. This local preview reads the block under the crosshair and lists the material and effect IDs in chat. It leaves the block intact. Compare iron, oak planks, stone, glass, dirt and white wool. Wool uses the default.
 
 **Edit a material in Photon**
 
 1. In creative single-player, open `/photon_editor`. Start with [sparks.fxproj](../art/vfx/impact/sparks.fxproj) for metal or one of the other [impact projects](../art/vfx/impact).
 2. Adjust burst count, cone angle, speed, gravity, size, color, UV animation and texture. Local +Y points away from the surface. Each definition supports one non-looping world-space particle emitter. Use the material's `fx` list for up to four simultaneous emitters, as stone does with dust and chips. World lighting applies to all debris.
 3. Save the project and use **File → Export → Export FX (Definition Only)** to update the matching file in [fx/impact](../src/photon/resources/assets/roa/fx/impact). For example, `roa:impact/sparks` resolves to `assets/roa/fx/impact/sparks.fx`.
-4. Run `./gradlew.bat -PphotonPrototype processPhotonResources` from the repository root, press F3+T and repeat the preview.
+4. Run `./gradlew.bat processResources` from the repository root, press F3+T and repeat the preview.
 
 **Assign materials and marks**
 
@@ -135,7 +135,7 @@ Omit `fx` for a mark alone, omit `decal` for particles alone, or omit both to su
 
 **Multiplayer and limits**
 
-Use the prototype on both the server and client for confirmed impacts. The server sends one optional notification per block contact to supporting players within 48 blocks, including the source item, projectile ID, block state, face and local hit offset. Each client filters duplicate events, checks the loaded block and picks its own effects. No continuous synchronization is needed.
+The server sends one optional notification per block contact to supporting players within 48 blocks, including the source item, projectile ID, block state, face and local hit offset. Each client filters duplicate events, checks the loaded block and picks its own effects. No continuous synchronization is needed.
 
 In `roa-client.toml`, `impactParticles` and `impactDecals` are independent. All, Decreased and Minimal particles allow 48, 16 and 0 simultaneous impact emitters respectively. The oldest marks are evicted at 24 per chunk or 192 total. Marks are clipped to the struck collision box and removed on expiry, block state change, chunk unload, world exit, resource reload or `/weaponfx off`.
 
@@ -148,7 +148,7 @@ Hold a configured item in first person with the HUD visible. Run `/weaponfx` to 
 1. In creative single-player, run `/photon_editor` and open [muzzle_fire.fxproj](../art/vfx/rattler/muzzle_fire.fxproj) or [cartridge_eject.fxproj](../art/vfx/rattler/cartridge_eject.fxproj).
 2. For the flash, select **Flame 1–3** or **Front burst** and edit the sprite, UV animation, size and color curves. Keep the four-frame strips at 4 × 1. The local +X axis points along the socket. Set Duration long enough to cover the entire burst.
 3. For **Brass casing**, adjust the emitter transform to offset the model from the socket. Change the [OBJ mesh](../src/photon/resources/assets/roa/models/fx/rattler/cartridge.obj), material, spin, shape, speed, gravity, bounce or size curve. Use a single burst of one particle. Local +Y follows the ejection direction. Block collisions use Photon physics.
-4. Save the project. Use **File → Export → Export FX (Definition Only)** to write the matching `.fx` to [fx/rattler](../src/photon/resources/assets/roa/fx/rattler). Run `./gradlew.bat -PphotonPrototype processPhotonResources` from the repo root, then press F3+T in Minecraft and preview again. Saving the editor project alone does not update the running game.
+4. Save the project. Use **File → Export → Export FX (Definition Only)** to write the matching `.fx` to [fx/rattler](../src/photon/resources/assets/roa/fx/rattler). Run `./gradlew.bat processResources` from the repo root, then press F3+T in Minecraft and preview again. Saving the editor project alone does not update the running game.
 
 The [sprites](../src/photon/resources/assets/roa/textures/fx/rattler) include a four-frame smoke strip, three four-frame flame strips, a front burst and a cartridge texture.
 
@@ -164,49 +164,43 @@ The [sprites](../src/photon/resources/assets/roa/textures/fx/rattler) include a 
 
 Use one non-looping world-space emitter per smoke, particle or cartridge file. World particles sample the Minecraft light map at their interpolated positions. Keep Fixed Light and Light Emission disabled in the editor to match gameplay. The adapter disables both overrides for world effects. Keep collision off for smoke. Cartridges support solid blocks only. The adapter recycles the oldest at 30 live cartridges on full quality or 10 on decreased. Level geometry can occlude these particles and the hand draws over them.
 
-Flash layers are non-looping local particle emitters in Vertical render mode with one texture material each. Photon simulates the particles and generates vertices. RoA draws them in the selected pass. Only the first-person flash drives pre-HUD exposure from its alpha, `exposure_color` and `flashStrength`. Custom Photon shaders and post-processing do not transfer to the hand pass. The socket adapter does not support FX timelines, trails or nested emitters. Projectile trails use the separate world binding above. Default builds keep the original presentation.
+Flash layers are non-looping local particle emitters in Vertical render mode with one texture material each. Photon simulates the particles and generates vertices. RoA draws them in the selected pass. Only the first-person flash drives pre-HUD exposure from its alpha, `exposure_color` and `flashStrength`. Custom Photon shaders and post-processing do not transfer to the hand pass. The socket adapter does not support FX timelines, trails or nested emitters. Projectile trails use the separate world binding above.
 
-Run `./gradlew.bat -PphotonPrototype checkMotionPeers --configuration-cache --parallel --max-workers=5` for the isolated two-client check. It checks the supplied layer and particle counts, repeated bottle releases, a cartridge impact, isolated previews, socket motion, expiry and cleanup. If you change the layer or particle counts, update the expected counts in [motion-checks.gradle](../gradle/motion-checks.gradle). Review `first-person-flash.png`, `kettle-vent.png`, `photon-*.png` and `rattler-shell.png` under `build/motion-checks/peers/`.
+Run `./gradlew.bat checkMotionPeers --configuration-cache --parallel --max-workers=5` for the isolated two-client check. It checks the supplied layer and particle counts, repeated bottle releases, a cartridge impact, isolated previews, socket motion, expiry and cleanup. If you change the layer or particle counts, update the expected counts in [motion-checks.gradle](../gradle/motion-checks.gradle). Review `first-person-flash.png`, `kettle-vent.png`, `photon-*.png` and `rattler-shell.png` under `build/motion-checks/peers/`.
 
 Add `-PphotonCapture` to the peer check to capture the Rattler sequence at night, one PNG per rendered game tick. The files start at `rattler-frame-108.png` in the same directory. Play the sequence at 20 fps.
 
 ## Remaining effects
 
-Kettle and Rattler have first-person effects, world effects, projectile trails and material impacts in the Photon prototype. The production decision is next. After that, continue with [animator authoring](animator-authoring.md). [CtrlMotion distribution](animation-library.md) is a separate release track.
+Kettle and Rattler have first-person effects, world effects, projectile trails and material impacts in the regular RoA build. Next, continue with [animator authoring](animator-authoring.md). [CtrlMotion distribution](animation-library.md) is a separate release track.
 
-### 1. Third-person and multiplayer effects — implemented in the prototype
+### 1. Third-person and multiplayer effects — implemented
 
 See [world playback](#third-person-and-multiplayer-effects) for the profile format and runtime limitations. The [peer harness](../src/motionProbe/java/dev/ctrlneo/motionprobe/PeerClient.java) observes one first-person action, two shared F5 actions and one action outside the observer's range. It duplicates owner notifications, checks camera separation and switches slots before finishing. The expected result is three world flashes and three bursts per client, with no world cartridge or delayed plume. Look for `Observer-world-2.png` and `Owner-world-4.png` in the peer capture directory.
 
-### 2. Projectile trails — implemented in the prototype
+### 2. Projectile trails — implemented
 
 See [projectile trails](#projectile-trails) for authoring and limits. The peer harness checks a local preview, projected tail alignment against the hand socket at different camera rotations, including ADS, and held model launches in both views. A teleport splits the test path. Both clients must draw and release each segment. The probe samples intermediate frames to check that the head follows the segment without accumulating render-frame history. Compare `hand-trail-hip-*.png`, `hand-trail-aim-*.png`, `hand-trail-fire-*.png` and consecutive `Observer-segment-*.png` frames in the peer capture directory.
 
-### 3. Impact effects and decals — implemented in the prototype
+### 3. Impact effects and decals — implemented
 
-See [block impacts and cooling decals](#block-impacts-and-cooling-decals) for authoring. The Photon peer test sends duplicate contacts to a material wall, floor and ceiling. Compare `impact-4.png`, `impact-6.png` and `impact-21.png` in the peer capture directory. Use `./gradlew.bat -PphotonPrototype runMotionClient` to compare the editor projects with the loaded definitions.
+See [block impacts and cooling decals](#block-impacts-and-cooling-decals) for authoring. The Photon peer test sends duplicate contacts to a material wall, floor and ceiling. Compare `impact-4.png`, `impact-6.png` and `impact-21.png` in the peer capture directory. Use `./gradlew.bat runMotionClient` to compare the editor projects with the loaded definitions.
 
 **Acceptance check.** Compare two materials and an unmapped block. Check floors, walls and ceilings, duplicate delivery and particle quality settings. Fade and evict decals on expiry, block replacement, chunk unload or budget pressure. Measure per-chunk and total client limits during repeated impacts.
 
 ### 4. Photon production integration
 
-**Proposed dependency policy.** Ship one RoA jar with optional Photon support. Include Photon in the recommended pack and authoring setup. Let a server or pack choose the installation for the entire multiplayer group. Keep CtrlMotion independent of Photon, LDLib2 and RoA. Packaging still uses the prototype flag until the production change lands.
+RoA requires **Photon and LDLib2** on both physical sides. Install them alongside AzureLib on the server and every client. The pinned NeoForge 1.21.1 builds are Photon 2.2.13 and LDLib2 2.2.51. Photon includes KilaGraph. CtrlMotion remains independent of both new dependencies.
 
-| Installation | Expected behavior |
-| --- | --- |
-| RoA without Photon | Built-in effects, normal gameplay and CtrlMotion animation. No Photon editor or Photon-specific visuals. |
-| RoA with Photon and LDLib2 on both sides | Automatically enable the adapter, editable effects, trails and cooling decals. Each player can lower quality or select built-in visuals locally. |
-| Photon on only one side | Unsupported. Check the connection failure during release testing and document the matching installation requirement. |
+The normal Gradle build compiles `src/photon/java` and packages `src/photon/resources` as part of RoA. The external mods remain separate downloads. Only CtrlMotion is nested in the RoA jar. Editor projects stay in `art/vfx`. The `/weaponfx off` command selects simpler local visuals while all dependencies stay installed.
 
-The pinned Photon 2.2.13 build [registers its own payloads](https://github.com/Low-Drag-MC/Photon/blob/1.21/src/main/java/com/lowdragmc/photon/PhotonNetworking.java) without calling [`PayloadRegistrar.optional()`](https://aldak.netlify.app/javadoc/1.21.1-21.1.x/net/neoforged/neoforge/network/registration/payloadregistrar). RoA's optional impact channel cannot make those messages optional. A client can turn the visuals off while keeping the pack installed.
+Run `./gradlew.bat build checkMotionRelease` for the bundle, packaged client, dedicated server and library compatibility checks. Run `./gradlew.bat checkMotionPeers --parallel --max-workers=5` separately for multiplayer.
 
-**Packaging proposal**
+**Follow-up checks**
 
-- Include RoA's integration code and exported runtime assets in the main jar. Keep editor projects in `art/vfx`. Load the adapter only after checking that the supported dependencies are present. Isolate client renderer registration from dedicated server networking.
-- Keep the [Photon and LDLib2 downloads](https://github.com/Low-Drag-MC/Photon) external. The tested pair is Photon 2.2.13 with LDLib2 2.2.51, about 16.4 MiB combined. Photon already contains KilaGraph. Pin this pair for the reference pack and expand the support range after testing.
-- Keep the existing fallback and add a persistent local preference alongside `/weaponfx off`. Maintain a single gameplay and animation path. Do not require a second full set of authored particle effects for the fallback.
+- Verify missing resources and the built-in visuals on both weapons. Consider a persistent client preference for the existing toggle.
 - Compare median and 95th-percentile frame times for the same recorded scene with built-in and Photon effects, including cold startup, sustained bursts and the decal budget. Existing visual checks establish behavior only. Record measurements before choosing release defaults for quality.
 
-**Acceptance check.** Test packaged clients and a dedicated server, including every supported dependency combination. Verify both weapons, F3+T, missing resources and the documented fallback. Repeat the owner and observer checks under load.
+**Acceptance check.** Verify the packaged client and dedicated server with the pinned dependencies. Repeat the owner and observer checks under load.
 
 See [NeoForge's particle documentation](https://docs.neoforged.net/docs/1.21.1/resources/client/particles/) for client providers and sprites.

@@ -9,17 +9,17 @@ const path = 'src/main/resources/assets/roa/geo/item/weapons/kettle.bbmodel';
 const bb = JSON.parse(fs.readFileSync(path));
 const model = new THREE.Group();
 const groups = [];
-function load(nodes, parent) {
+function load(nodes, parent, source = bb, scene = model) {
     for (const node of nodes.filter(n => n.uuid)) {
-        const group = {...bb.groups.find(g => g.uuid === node.uuid), parent};
+        const group = {...source.groups.find(g => g.uuid === node.uuid), parent};
         const mesh = group.mesh = new THREE.Group();
         mesh.position.fromArray(group.origin).sub(new THREE.Vector3(...(parent?.origin || [0, 0, 0])));
         mesh.rotation.set(...(group.rotation || [0, 0, 0]).map(x => x * Math.PI / 180), 'ZYX');
         mesh.fix_position = mesh.position.clone();
         mesh.fix_rotation = mesh.rotation.clone();
-        (parent?.mesh || model).add(mesh);
+        (parent?.mesh || scene).add(mesh);
         groups.push(group);
-        load(node.children, group);
+        load(node.children, group, source, scene);
     }
 }
 load(bb.outliner);
@@ -356,6 +356,8 @@ view.render = () => {
 Animation.selected = {name: 'weapon.idle'};
 toggle();
 assert.equal(profileAction('status').textContent, 'rattler.json');
+assert.ok(panel.node.querySelector('.reload').disabled && panel.node.querySelector('.draw').disabled);
+assert.ok(!panel.node.querySelector('.fire').disabled);
 profileAction('export').click();
 assert.deepEqual(exported, JSON.parse(fs.readFileSync('src/main/resources/assets/roa/ctrlmotion/rigs/rattler.json')));
 panel.node.querySelector('.hands').open = true;
@@ -486,6 +488,151 @@ panel.node.querySelector('.reset').click();
 view.render();
 assert.ok(!field('orbit').checked && !controls.enabled && camera.position.equals(eye));
 toggle();
+// Drive the actual Ferro rig with a deterministic preview clock. Like Blockbench,
+// the linear sampler reads Timeline.time rather than receiving a time argument.
+const realClock = globalThis.performance;
+let now = 0;
+globalThis.performance = {now: () => now};
+globalThis.Timeline = {time: .37};
+const ferroPath = path.replace('kettle', 'ferro');
+const ferro = JSON.parse(fs.readFileSync(ferroPath));
+const scene = new THREE.Group();
+groups.length = 0;
+load(ferro.outliner, undefined, ferro, scene);
+globalThis.Project = {model_3d:scene, save_path:ferroPath, display_settings:ferro.display};
+Animation.all = ferro.animations;
+const selected = Animation.selected = ferro.animations.find(a => a.name === 'weapon.reload');
+for (const a of Animation.all) {
+    for (const track of Object.values(a.animators)) {
+        for (const k of track.keyframes || []) (track[k.channel] ??= []).push(k);
+        track.interpolate = channel => {
+            const keys = track[channel], t = Timeline.time;
+            const b = keys.find(k => k.time >= t) || keys.at(-1);
+            const a = keys.findLast(k => k.time <= t) || b;
+            const f = a === b ? 0 : (t - a.time) / (b.time - a.time);
+            return ['x','y','z'].map(axis => (1-f)*a.data_points[0][axis] + f*b.data_points[0][axis]);
+        };
+    }
+}
+const sourceKeys = JSON.stringify(Animation.all);
+const control = name => panel.node.querySelector('.actions .' + name);
+const step = ms => { now += ms; view.render(); assert.equal(Timeline.time, .37); };
+let muzzle, barrel, gunAngle;
+view.render = () => {
+    muzzle = group('roa_muzzle').mesh.matrixWorld.clone().premultiply(camera.matrixWorldInverse);
+    barrel = group('frontbarrel').mesh.matrix.elements[6];
+    gunAngle = group('weapon').mesh.matrix.elements[6];
+};
+toggle();
+assert.equal(profileAction('status').textContent, 'ferro.json');
+// Ferro's idle keys already place the gun in the right hand. Reloading the
+// preview must not add a second hip offset from the static item display.
+Timeline.time = 0;
+Animation.selected = Animation.all.find(a => a.name === 'weapon.idle');
+const parentMesh = group('parent').mesh;
+const idleTrack = Animation.selected.animators[group('parent').uuid];
+parentMesh.position.copy(parentMesh.fix_position).add(new THREE.Vector3(...idleTrack.interpolate('position')));
+parentMesh.rotation.set(...idleTrack.interpolate('rotation').map(THREE.MathUtils.degToRad), 'ZYX');
+view.render();
+const idleMuzzle = muzzle.clone();
+[3.59050, -5.17572, -31.31594].forEach((v, i) => near(idleMuzzle.elements[12 + i], v));
+panel.node.querySelector('.presets').firstElementChild.click();
+toggle();
+toggle();
+assert.equal(field('mode').value, 'blend');
+muzzle.elements.forEach((v, i) => near(v, idleMuzzle.elements[i]));
+// AzureLib's display exporter subtracts eight from authored Y.
+const [x,y,z] = ferro.display.firstperson_righthand.translation;
+const item = JSON.parse(fs.readFileSync('src/main/resources/assets/roa/models/item/ferro.json'));
+assert.deepEqual([x,y-8,z], item.display.firstperson_righthand.translation);
+parentMesh.position.copy(parentMesh.fix_position);
+parentMesh.rotation.copy(parentMesh.fix_rotation);
+Animation.selected = selected;
+Timeline.time = .37;
+panel.node.querySelector('.presets').lastElementChild.click();
+step(0);
+const resting = muzzle.clone();
+control('fire').click();
+step(55);
+near(camera.fov, 56);
+assert.ok(gunAngle > .25);
+const combined = muzzle.clone(), combinedPitch = camera.rotation.x;
+control('pause').click();
+step(500);
+assert.ok(muzzle.equals(combined));
+field('procedural').click();
+step(0);
+assert.ok(!muzzle.equals(combined));
+near(combinedPitch - camera.rotation.x, Math.PI/180); // 2 degrees reduced by full ADS
+field('procedural').click();
+field('authored').click();
+step(0);
+near(camera.rotation.x, Math.PI/180);
+near(gunAngle, 0);
+assert.ok(!muzzle.equals(resting)); // socket fitting must not cancel item kick
+set('gunKick', 0);
+step(0);
+muzzle.elements.forEach((value, i) => near(value, resting.elements[i])); // view turns with the player
+set('actionTime', .355);
+step(0);
+near(camera.rotation.x, Math.PI/360);
+control('stop').click();
+set('aim', .5);
+set('speed', .5);
+step(0);
+const halfAimPitch = camera.rotation.x;
+control('fire').click();
+step(110);
+near(camera.fov, 63);
+near(camera.rotation.x - halfAimPitch, 1.5 * Math.PI/180);
+control('stop').click();
+set('speed', 1);
+set('rpm', 600);
+control('auto-fire').click();
+step(155);
+assert.ok(camera.rotation.x > 2.9 * Math.PI/180); // the first shot is still recovering
+control('auto-fire').click();
+step(700);
+near(camera.rotation.x, halfAimPitch);
+assert.ok(control('stop').disabled);
+field('authored').click();
+control('reload').click();
+near(camera.fov, 63);
+step(50);
+near(camera.fov, 66.5);
+step(850);
+assert.ok(barrel < -.9);
+near(camera.fov, 70);
+step(1800);
+near(camera.fov, 63);
+control('draw').click();
+step(60);
+assert.ok(!control('stop').disabled);
+set('mode', 'clip');
+step(0);
+assert.ok(control('stop').disabled);
+control('fire').click();
+const fireTrack = Animation.all.find(a => a.name === 'weapon.fire').animators[group('weapon').uuid];
+const sample = fireTrack.interpolate;
+fireTrack.interpolate = () => { throw Error('bad key'); };
+assert.throws(() => step(50), /bad key/);
+fireTrack.interpolate = sample;
+assert.equal(Timeline.time, .37);
+assert.equal(Animator._last_values, last);
+assert.ok(groups.every(g => g.mesh.matrixAutoUpdate));
+assert.equal(Animation.selected, selected);
+assert.equal(JSON.stringify(Animation.all), sourceKeys);
+set('mode', 'clip');
+Animation.selected = Animation.all.find(a => a.name === 'weapon.aim');
+control('fire').click();
+step(100);
+near(camera.fov, 56);
+assert.equal(field('aim').value, '1');
+profileAction('export').click();
+assert.deepEqual(exported, JSON.parse(fs.readFileSync('src/main/resources/assets/roa/ctrlmotion/rigs/ferro.json')));
+toggle();
+globalThis.performance = realClock;
+delete globalThis.Timeline;
 groups.splice(0, groups.length, ...originalGroups);
 globalThis.Project = project;
 view.render = render;
@@ -496,4 +643,4 @@ assert.deepEqual(toolbar.children, ['_']);
 assert.deepEqual(toolbar.postload, [['roa_kettle_view', 1], ['roa_item_settings', 2]]);
 assert.deepEqual(events, {});
 assert.equal(view.render, render);
-console.log('Passed socket binding, marker editing, seeking and validation, rig profile import, editing, masks and export, 18 Kettle blend frames, overrides, fallback, draw cleanup, project isolation, Rattler hand targets, two-bone IK and orbit projection.');
+console.log('Passed socket and marker editing, profile roundtrip, masks, 18 Kettle blend frames, overrides, cleanup, project isolation, Rattler hands, IK, orbit, Ferro actions, recoil, ADS and automatic fire.');

@@ -2,7 +2,7 @@
 
 **Status** — CtrlMotion 0.1.0 builds independently and ships inside RoA. The packaged client, dedicated GameTest server and version-selection checks are implemented. Publication remains local.
 
-Players install RoA and AzureLib as before. The standalone library JAR and the JAR nested inside RoA are byte-identical. Keep existing model files, clip names, controller names and item IDs stable during extraction.
+Players install RoA with AzureLib, Photon and LDLib2. Standalone CtrlMotion needs only AzureLib on NeoForge. The standalone library JAR and the JAR nested inside RoA are byte-identical. Keep existing model files, clip names, controller names and item IDs stable during extraction.
 
 ## Running the checks
 
@@ -27,7 +27,7 @@ The migration comparison matched pre-extraction playback for both rigs and all p
 
 ### Loader checks
 
-The [test mod](../src/motionProbe/) is built only for [verification runs](../gradle/motion-checks.gradle). Each run stages its own mods in `build/motion-checks/<run name>/mods/` with source bindings disabled. AzureLib remains an external dependency. Each successful launch must write a fresh `verified.txt` with the mode and selected version. The probe checks for exactly one loaded copy of each mod and samples the public blending API. A missing result fails the task even if the game exits normally.
+The [test mod](../src/motionProbe/) is built only for [verification runs](../gradle/motion-checks.gradle). Each run stages its own mods in `build/motion-checks/<run name>/mods/` with source bindings disabled. AzureLib, Photon and LDLib2 remain external RoA dependencies. Each successful launch must write a fresh `verified.txt` with the mode and selected version. The probe checks for exactly one loaded copy of each mod and samples the public blending API. A missing result fails the task even if the game exits normally.
 
 | Run | Installed alongside the RoA bundle | Required outcome |
 | --- | --- | --- |
@@ -125,7 +125,7 @@ The [ModDevGradle Jar-in-Jar guide](https://github.com/neoforged/ModDevGradle#ja
 | 1 | Create the module, move `PoseBlend` and its tests, wire RoA to the public API | Build the module without RoA on its classpath. Fail CI on references to `dev.ctrlneo.roa` or bundled RoA assets. |
 | 2 | Extract layer evaluation and the AzureLib adapter. Keep RoA's current profiles and dispatch names. | Run `checkAnimationPlayback` against the real assets. Test reversals, masks, reload fades and two independent instances. |
 | 3 | Extract sockets, camera composition and impulse sampling. Leave player rotation and input in RoA. | Move generic parts of `SocketCheck` and `RecoilCheck` into the module. Check Kettle alignment, Rattler fallback, slot switching and resource reload in RoA. |
-| 4 | Package the nested mod and run the independent scanner example | Launch a packaged client and dedicated server with RoA and AzureLib. Launch the example with only its library and AzureLib dependencies. Verify each mod initializes once. |
+| 4 | Package the nested mod and run the independent scanner example | Launch a packaged client and dedicated server with RoA, AzureLib, Photon and LDLib2. Launch the example with only its library and AzureLib dependencies. Verify each mod initializes once. |
 | 5 | Rehearse publication against a local Maven repository | Test two consumers bundling compatible versions, a separate installed copy, and incompatible ranges. Require one active runtime or a clear loader error. Check for duplicate camera callbacks and mixins. |
 
 Steps 1 through 5 have automated coverage. Before public release, repeat compatibility checks against real published versions as they become available. The [animation roadmap](animation-system.md) tracks synchronized playback, multiplayer checks, sockets, preview controls and the hand fitting prototype.

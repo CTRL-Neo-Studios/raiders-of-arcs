@@ -15,7 +15,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.registration.NetworkRegistry;
 
-/** Only the optional prototype negotiates this channel. No client or editor classes on the server path. */
+/** Negotiate the cosmetic impact channel separately from gameplay. Keep server dispatch independent of rendering. */
 @EventBusSubscriber(modid = Roa.MODID)
 public record ImpactPacket(int source, ResourceLocation item, int state, BlockHitResult hit) implements CustomPacketPayload {
     static final Type<ImpactPacket> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(Roa.MODID, "block_impact"));

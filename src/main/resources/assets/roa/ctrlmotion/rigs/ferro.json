@@ -1,0 +1,125 @@
+{
+	"version": 1,
+	"geometry": "roa:geo/item/weapons/ferro.geo.json",
+	"texture": "roa:textures/item/weapons/ferro.png",
+	"animations": "roa:animations/item/weapons/ferro.animation.json",
+	"root": "transform",
+	"sockets": {
+		"aim": "roa_aim",
+		"camera": "roa_camera",
+		"body": "parent",
+		"support": "leftArm",
+		"muzzle": "roa_muzzle",
+		"eject": "roa_eject"
+	},
+	"markers": [
+		{
+			"clip": "weapon.fire",
+			"time": 0,
+			"name": "action_start",
+			"socket": "muzzle"
+		},
+		{
+			"clip": "weapon.reload",
+			"time": 0.316667,
+			"name": "pry",
+			"socket": "eject"
+		},
+		{
+			"clip": "weapon.reload",
+			"time": 0.633333,
+			"name": "barrel_strike",
+			"socket": "eject"
+		},
+		{
+			"clip": "weapon.reload",
+			"time": 0.75,
+			"name": "shell_eject",
+			"socket": "eject"
+		},
+		{
+			"clip": "weapon.reload",
+			"time": 1.583333,
+			"name": "round_seated",
+			"socket": "eject"
+		},
+		{
+			"clip": "weapon.reload",
+			"time": 2.066667,
+			"name": "barrel_lock",
+			"socket": "eject"
+		},
+		{
+			"clip": "weapon.sprinting",
+			"time": 0,
+			"name": "stride",
+			"socket": "support"
+		},
+		{
+			"clip": "weapon.sprinting",
+			"time": 0.33333,
+			"name": "stride",
+			"socket": "support"
+		}
+	],
+	"layers": [
+		{
+			"role": "idle",
+			"clip": "weapon.idle"
+		},
+		{
+			"role": "sprint",
+			"clip": "weapon.sprinting"
+		},
+		{
+			"role": "aim",
+			"clip": "weapon.aim"
+		},
+		{
+			"role": "draw",
+			"clip": "weapon.unholster",
+			"optional": true
+		},
+		{
+			"role": "fire",
+			"clip": "weapon.fire",
+			"mask": [
+				"weapon",
+				"topfeetholders",
+				"leftArm",
+				"rightArm",
+				"roa_camera"
+			]
+		},
+		{
+			"role": "reload",
+			"clip": "weapon.reload",
+			"optional": true
+		}
+	],
+	"transitions": {
+		"aim": {
+			"curve": "smoothstep"
+		},
+		"sprint": {
+			"curve": "smoothstep"
+		},
+		"action": {
+			"curve": "smoothstep"
+		}
+	},
+	"hands": {
+		"left": {
+			"target": "roa_left_hand",
+			"arm": "leftArm",
+			"wrist": [-0.5, 4.7, -0.5],
+			"strength": 1
+		},
+		"right": {
+			"target": "roa_right_hand",
+			"arm": "rightArm",
+			"wrist": [0.5, 4.7, -0.5],
+			"strength": 1
+		}
+	}
+}

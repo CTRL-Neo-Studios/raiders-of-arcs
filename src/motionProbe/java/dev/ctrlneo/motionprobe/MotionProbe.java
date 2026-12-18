@@ -22,7 +22,7 @@ public final class MotionProbe {
 
     static void passed() {
         var list = ModList.get();
-        for (String id : new String[]{"ctrlmotion", "azurelib", "motionprobe", "roa"}) {
+        for (String id : new String[]{"ctrlmotion", "azurelib", "photon", "ldlib2", "kilagraph", "motionprobe", "roa"}) {
             long count = list.getMods().stream().filter(info -> id.equals(info.getModId())).count();
             if (count != 1) throw new AssertionError("Found " + count + " copies of " + id);
         }

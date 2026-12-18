@@ -11,6 +11,9 @@
             const o = {
                 profile: defaultProfile(location), source: 'Project defaults',
                 mode: 'clip', aim: 0, sprint: 0, zoom: .8, strength: 1,
+                speed: 1, rpm: 400, authored: true, procedural: true,
+                pitch: 2, yaw: .5, gunKick: 1, cameraKick: 1,
+                gunRise: .055, gunReturn: .24, cameraRise: .055, cameraReturn: .60,
                 motion: true, guides: true, gizmo: false,
                 pivot: Group.all.some(group => group.name === 'roa_aim') ? 'roa_aim' : '',
                 host: binding(), optic: binding(), handFit: 1, handGuides: false,
@@ -434,8 +437,183 @@
     const axesHeader = '<div class="row" style="padding-left:60px;text-align:center">' +
         '<b style="flex:1;color:#ff7272">X</b><b style="flex:1;color:#80e99d">Y</b><b style="flex:1;color:#6eb4ff">Z</b></div>';
 
+    function actionClip(o, role) {
+        const name = o.profile.layers.find(layer => layer.role === role).clip;
+        const selected = Animation.selected?.name;
+        const useVariant = role === 'reload' && selected?.startsWith(name + '.');
+        return Animation.all.find(clip => clip.name === (useVariant ? selected : name));
+    }
+
+    function mountActions(state, find, field, setMode) {
+        const o = state.options;
+        const auto = find('.auto-fire'), pause = find('.pause'), stop = find('.stop');
+        const clock = find('.clock'), seek = field('actionTime');
+        const buttons = ['fire','reload','draw'].map(role => [role, find('.' + role)]);
+        for (const key of ['pitch','yaw','rpm','gunRise','gunReturn','cameraRise','cameraReturn']) {
+            const input = field(key);
+            input.value = o[key];
+            input.oninput = () => {
+                const value = input.valueAsNumber;
+                if (value >= +input.min && value <= +input.max) o[key] = value;
+            };
+            input.onchange = () => {
+                if (Number.isFinite(input.valueAsNumber))
+                    o[key] = THREE.MathUtils.clamp(input.valueAsNumber, +input.min, +input.max);
+                input.value = o[key];
+            };
+        }
+        for (const key of ['authored','procedural']) {
+            field(key).checked = o[key];
+            field(key).onchange = () => { o[key] = field(key).checked; };
+        }
+        field('speed').value = String(o.speed);
+        field('speed').onchange = () => {
+            advanceAction(state);
+            o.speed = +field('speed').value;
+        };
+        function start(role, automatic = false) {
+            const clip = actionClip(o, role);
+            if (!(clip?.length > 0) && !(role === 'fire' && o.procedural)) return;
+            // Carry the selected base clip into the blend on the first trigger.
+            if (o.mode === 'clip') {
+                const base = o.profile.layers.find(layer => ['idle','sprint','aim'].includes(layer.role)
+                    && layer.clip === Animation.selected?.name);
+                if (base) for (const key of ['sprint','aim']) {
+                    field(key).value = base.role === key ? 1 : 0;
+                    field(key).oninput();
+                }
+            }
+            advanceAction(state);
+            const prior = state.playback;
+            const shots = role === 'fire' && prior?.role === 'fire' && !prior.paused
+                ? prior.shots.map(shot => ({...shot, start:shot.start - prior.time})) : [];
+            if (role === 'fire') shots.push({start:0, aim:o.aim});
+            o.mode = 'blend';
+            setMode();
+            state.playback = {role, clip, shots, time:0, last:performance.now(), automatic, paused:false};
+            state.view.render();
+        }
+        for (const [role, button] of buttons) button.onclick = () => start(role);
+        auto.onclick = () => {
+            if (!state.playback?.automatic) return start('fire', true);
+            advanceAction(state);
+            state.playback.automatic = false;
+            state.playback.paused = false;
+        };
+        pause.onclick = () => {
+            advanceAction(state);
+            if (state.playback) state.playback.paused = !state.playback.paused;
+        };
+        stop.onclick = () => { state.playback = null; };
+        seek.oninput = () => {
+            if (!state.playback || state.playback.automatic) return;
+            state.playback.paused = true;
+            state.playback.time = seek.valueAsNumber;
+        };
+        state.showPlayback = (play, duration) => {
+            const running = !!play?.automatic;
+            for (const [role, button] of buttons) {
+                const clip = actionClip(o, role);
+                const enabled = role === 'fire' ? o.procedural || (o.authored && clip?.length > 0) : clip?.length > 0;
+                if (button.disabled !== !enabled) button.disabled = !enabled;
+                const label = clip?.name || (enabled ? 'Procedural only' : 'No matching clip in this project');
+                if (button.title !== label) button.title = label;
+                if (role === 'fire' && auto.disabled !== (!enabled && !running)) auto.disabled = !enabled && !running;
+            }
+            if (auto.getAttribute('aria-pressed') !== String(running)) {
+                auto.setAttribute('aria-pressed', String(running));
+                auto.textContent = running ? 'Cease' : 'Auto';
+            }
+            if (pause.disabled !== !play) pause.disabled = stop.disabled = !play;
+            const label = play?.paused ? 'Resume' : 'Pause';
+            if (pause.textContent !== label) pause.textContent = label;
+            const hidden = !play || running;
+            if (seek.parentNode.hidden !== hidden) seek.parentNode.hidden = hidden;
+            if (!hidden) {
+                if (+seek.max !== duration) seek.max = duration;
+                seek.value = play.time;
+            }
+            const message = play ? (play.clip?.name || 'Procedural only') + ' · ' +
+                play.time.toFixed(3) + 's' + (running ? ' · ' + o.rpm + ' RPM' : '') :
+                'Actions play over the blended pose.';
+            if (clock.textContent !== message) clock.textContent = message;
+        };
+        state.showPlayback(null);
+    }
+
+    // Independent seconds since the latest trigger. Keep only kicks which could
+    // still contribute at the longest supported rise + return (1.35 seconds).
+    function advanceAction(state) {
+        const play = state.playback, o = state.options;
+        if (!play) return;
+        const now = performance.now();
+        if (!play.paused) play.time += (now - play.last) * o.speed / 1000;
+        play.last = now;
+        if (play.automatic) {
+            const interval = 60 / o.rpm;
+            const count = Math.floor(play.time / interval);
+            if (count && !play.paused) {
+                play.time -= count * interval;
+                for (const shot of play.shots) shot.start -= count * interval;
+                for (let i = Math.min(count - 1, Math.floor(1.35 / interval)); i >= 0; --i)
+                    play.shots.push({start:-i * interval, aim:o.aim});
+            }
+        }
+        while (play.shots.length && play.shots[0].start < -1.35) play.shots.shift();
+    }
+
+    // CtrlMotion ImpulseTrack in seconds. Each shot captures its ADS reduction.
+    function recoilCurve(age, rise, recovery, gun) {
+        if (age <= 0 || age >= rise + recovery) return 0;
+        if (age < rise) return THREE.MathUtils.smoothstep(age, 0, rise);
+        const t = (age - rise) / recovery;
+        if (!gun) return 1 - THREE.MathUtils.smootherstep(t, 0, 1);
+        return t < .62 ? 1 - 1.09 * THREE.MathUtils.smoothstep(t, 0, .62)
+            : -.09 * (1 - THREE.MathUtils.smoothstep(t, .62, 1));
+    }
+
+    function sampleAction(state, notes) {
+        advanceAction(state);
+        const play = state.playback, o = state.options;
+        if (!play) {
+            state.showPlayback(null);
+            return;
+        }
+        const {role, clip, time} = play;
+        const fire = role === 'fire';
+        const length = clip?.length || 0;
+        const fade = o.profile.transitions?.action;
+        const seconds = fade?.seconds ?? .1;
+        const lead = role === 'reload' ? seconds : 0;
+        const duration = fire ? Math.max(length, o.gunRise + o.gunReturn, o.cameraRise + o.cameraReturn)
+            : length + 2 * lead;
+        if ((!play.automatic && !play.paused && time >= duration) || (clip && !Animation.all.includes(clip))) {
+            state.playback = null;
+            state.showPlayback(null);
+            return;
+        }
+        state.showPlayback(play, duration);
+        let weight = 1, gun = 0, camera = 0;
+        if (fire) {
+            weight = o.authored && time < length ? 1 : 0;
+            if (o.authored && !length) notes.push('Missing fire clip');
+            if (!o.authored && !o.procedural) notes.push('Both fire previews off');
+            if (o.procedural) for (const shot of play.shots) {
+                const age = time - shot.start, scale = 1 - .5 * shot.aim;
+                gun += recoilCurve(age, o.gunRise, o.gunReturn, true) * scale * o.gunKick;
+                camera += recoilCurve(age, o.cameraRise, o.cameraReturn, false) * scale * o.cameraKick;
+            }
+        } else if (seconds > 0) {
+            const remaining = lead ? Math.min(time, duration - time) : duration - time;
+            const t = THREE.MathUtils.clamp(remaining / seconds, 0, 1);
+            weight = fade?.curve === 'linear' ? t : THREE.MathUtils.smoothstep(t, 0, 1);
+        }
+        return {role, clip, time:THREE.MathUtils.clamp(time - lead, 0, length), weight, gun, camera, fit:fire ? 1 : 1 - weight};
+    }
+
     // A native dockable panel. Keep controls out of the viewport and the project file.
     function mountControls(state) {
+        state.playback = null;
         const o = state.options;
         const form = document.createElement('div');
         form.className = 'roa_preview';
@@ -462,6 +640,12 @@
                 .roa_preview .status {background:var(--color-back); border-left:2px solid var(--color-accent);
                     padding:5px 7px; margin:6px 0; overflow-wrap:anywhere; font-size:12px}
                 .roa_preview .hands summary {color:var(--color-accent)}
+                .roa_preview .actions button {min-width:54px}
+                .roa_preview .actions button[aria-pressed=true], .roa_preview .fire {
+                    background:var(--color-accent); color:var(--color-accent_text)}
+                .roa_preview .actions button:disabled {opacity:.5}
+                .roa_preview .actions .row label {flex:1; margin:0; white-space:nowrap}
+                .roa_preview .actions .clock {font-variant-numeric:tabular-nums}
                 .roa_preview .hand-fields button {width:100%; margin-top:3px}
                 .roa_preview .hand-status, .roa_preview .legend {font-size:12px; line-height:1.45; overflow-wrap:anywhere}
                 .roa_preview .hand-status {margin:4px 0; padding:4px 6px; background:var(--color-back)}
@@ -473,6 +657,31 @@
             <div class="weights"></div>
             <div class="row presets"><button>Idle</button><button>Sprint</button><button>Aim</button></div>
             <div class="status" role="status"></div>
+            <details class="actions" open><summary>Actions</summary>
+                <div class="row"><button class="fire">Fire</button>
+                    <button class="auto-fire" aria-pressed="false" title="Toggle automatic fire">Auto</button>
+                    <label>RPM<input name="rpm" type="number" min="30" max="1800" step="10"></label></div>
+                <div class="row"><button class="reload">Reload</button><button class="draw">Unholster</button></div>
+                <div class="row"><button class="pause">Pause</button><button class="stop">Stop</button>
+                    <label>Speed<select name="speed"><option value="0.1">0.1×</option><option value="0.25">0.25×</option>
+                        <option value="0.5">0.5×</option><option value="1">1×</option>
+                        <option value="1.5">1.5×</option><option value="2">2×</option></select></label></div>
+                <label class="seek" hidden><input type="range" name="actionTime" aria-label="Action time in seconds" min="0" step=".001"></label>
+                <div class="clock legend"></div>
+                <div class="row"><label><input type="checkbox" name="authored"> Authored fire</label>
+                    <label><input type="checkbox" name="procedural"> Procedural</label></div>
+                <details class="recoil"><summary>Procedural recoil</summary>
+                    <div class="legend">Preview only · degrees per shot before ADS reduction</div>
+                    <div class="row"><label>Pitch<input name="pitch" type="number" min="0" max="30" step=".1"></label>
+                        <label>Yaw<input name="yaw" type="number" min="-15" max="15" step=".1"></label></div>
+                    <div class="kick-weights"></div>
+                    <div class="legend">Rise and return in seconds</div>
+                    <label><span>Gun</span><input name="gunRise" aria-label="Gun rise" type="number" min=".015" max=".15" step=".005">
+                        <input name="gunReturn" aria-label="Gun return" type="number" min=".08" max=".6" step=".005"></label>
+                    <label><span>Camera</span><input name="cameraRise" aria-label="Camera rise" type="number" min=".015" max=".15" step=".005">
+                        <input name="cameraReturn" aria-label="Camera return" type="number" min=".1" max="1.2" step=".005"></label>
+                </details>
+            </details>
             <details class="profile"><summary>Rig profile</summary>
                 <div class="legend profile-status" role="status"></div>
                 <div class="row profile-buttons"><button class="profile-import">Import</button>
@@ -521,12 +730,19 @@
             field('mode').value = o.mode;
             find('.weights').hidden = o.mode !== 'blend';
         };
-        field('mode').onchange = event => { o.mode = event.target.value; setMode(); };
+        field('mode').onchange = event => {
+            if (event.target.value === 'clip') {
+                state.playback = null;
+                state.showPlayback(null);
+            }
+            o.mode = event.target.value;
+            setMode();
+        };
         setMode();
-        function range(parent, key, label, min = 0) {
+        function range(parent, key, label, min = 0, max = 1) {
             const row = document.createElement('label');
             row.innerHTML = '<span>' + label + '</span><input name="' + key +
-                '" type="range" min="' + min + '" max="1" step="0.01"><output></output>';
+                '" type="range" min="' + min + '" max="' + max + '" step="0.01"><output></output>';
             find(parent).append(row);
             const input = field(key);
             input.oninput = () => {
@@ -542,6 +758,9 @@
         mountHands(state, find, field);
         range('.weights', 'aim', 'ADS');
         range('.weights', 'sprint', 'Sprint');
+        range('.kick-weights', 'gunKick', 'Gun', 0, 2);
+        range('.kick-weights', 'cameraKick', 'Camera', 0, 2);
+        mountActions(state, find, field, setMode);
         range('.camera', 'zoom', 'FOV', .1);
         field('zoom').title = 'Field of view at full aim, as a percentage of 70°';
         range('.camera', 'strength', 'Strength');
@@ -716,7 +935,7 @@
         camera.updateProjectionMatrix();
     }
 
-    function updateCamera({view, overlay, frame, marks, options, orbit}, rotation, aim) {
+    function updateCamera({view, overlay, frame, marks, options, orbit}, rotation, aim, kick) {
         const {zoom, strength, motion, guides} = options;
         // Fixed-ratio previews can be letterboxed inside the viewport node.
         if (view.width && view.height) {
@@ -735,11 +954,22 @@
         const camera = view.camPers;
         if (motion && rotation) camera.rotation.set(rotation.x * strength, rotation.y * strength, rotation.z * strength, 'YXZ');
         else camera.rotation.set(0, 0, 0, 'YXZ');
+        // Player recoil turns the world view, while only authored camera motion
+        // moves the hand relative to the eye. Carry the model with the player.
+        let carry;
+        if (motion && kick) {
+            const inverse = camera.quaternion.clone().invert();
+            camera.rotation.x += THREE.MathUtils.degToRad(options.pitch * kick);
+            camera.rotation.y -= THREE.MathUtils.degToRad(options.yaw * kick);
+            const delta = camera.quaternion.clone().multiply(inverse);
+            const offset = camera.position.clone().sub(camera.position.clone().applyQuaternion(delta));
+            carry = new THREE.Matrix4().makeRotationFromQuaternion(delta).setPosition(offset);
+        }
         camera.updateMatrixWorld();
         view.controls.target.set(0, 0, -16).applyQuaternion(camera.quaternion).add(camera.position);
 
         frame.style.display = guides ? 'block' : 'none';
-        if (!guides) return;
+        if (!guides) return carry;
         // White corners stay screen-fixed. Project the amber registration marks
         // through the camera so its motion is visible even on a blank background.
         const halfHeight = Math.tan(fov * Math.PI / 360);
@@ -749,6 +979,17 @@
             plus.style.left = (50 + 50 * point.x) + '%';
             plus.style.top = (50 - 50 * point.y) + '%';
         }
+        return carry;
+    }
+
+    // GunModelRenderer applies local translation in blocks and X/Y/Z rotations
+    // after the aim solve. Applying this before fitting would erase the kick.
+    function kickItem(model, o, strength) {
+        const pitch = o.pitch * strength, yaw = o.yaw * strength;
+        const rotation = new THREE.Euler(...[pitch * 1.6, -yaw, yaw * .85].map(THREE.MathUtils.degToRad), 'XYZ');
+        model.matrix.multiply(new THREE.Matrix4().makeRotationFromEuler(rotation)
+            .setPosition(0, pitch * .004 * 16, pitch * .046 * 16));
+        model.updateMatrixWorld(true);
     }
 
     // AzureLib's inclusive mask covers each named bone and its descendants.
@@ -760,27 +1001,34 @@
 
     // Use existing animators only. getBoneAnimator() would create tracks in the project.
     // Blockbench's interpolate() reads animation.time, including per-clip loop wrapping.
-    function blendLayers(state, changed, notes) {
+    function blendLayers(state, changed, notes, action) {
         const o = state.options;
         const layers = [];
         for (const {role, clip:name, mask} of o.profile.layers) {
-            const weight = role === 'idle' ? 1 : role === 'sprint' ? o.sprint : role === 'aim' ? o.aim : 0;
+            const active = action?.role === role;
+            const weight = active ? action.weight : role === 'idle' ? 1 : role === 'sprint' ? o.sprint : role === 'aim' ? o.aim : 0;
             if (!weight) continue;
-            const clip = Animation.all.find(a => a.name === name);
-            if (clip) layers.push({clip, weight, mask});
+            if (active && mask?.length === 0) notes.push('Empty ' + role + ' mask · choose bones in Rig profile');
+            const clip = active ? action.clip : Animation.all.find(a => a.name === name);
+            if (clip) layers.push({clip, weight, mask, active});
             else notes.push('Missing ' + name);
         }
         const last = Animator._last_values;
+        const clock = action && typeof Timeline !== 'undefined' ? Timeline : null;
+        const playhead = clock?.time;
         let cameraRotation;
         try {
             for (const group of Group.all) {
                 const mesh = group.mesh;
                 if (!mesh?.fix_position || !mesh.fix_rotation) continue;
                 const position = new THREE.Vector3(), angles = new THREE.Vector3(), scale = new THREE.Vector3(1, 1, 1);
-                for (const {clip, weight, mask} of layers) {
+                for (const {clip, weight, mask, active} of layers) {
                     if (mask && !inMask(group, mask)) continue;
                     const track = clip.animators[group.uuid];
                     if (!track?.interpolate) continue;
+                    // Blockbench 5 reads Timeline.time through Animation.time.
+                    // Do not call setTime(), which seeks the editor and updates its UI.
+                    if (clock) clock.time = active ? action.time : playhead;
                     Animator._last_values = {};
                     for (const [channel, out] of [['rotation', angles], ['position', position], ['scale', scale]]) {
                         if (!track[channel]?.length || track.muted?.[channel]) continue;
@@ -806,6 +1054,7 @@
                 mesh.matrix.compose(position.add(mesh.fix_position), new THREE.Quaternion().setFromEuler(rotation), scale);
             }
         } finally {
+            if (clock) clock.time = playhead;
             Animator._last_values = last;
         }
         return cameraRotation;
@@ -1112,24 +1361,30 @@
         const changed = new Map(), notes = [];
         try {
             const blend = o.mode === 'blend';
-            const rotation = blend ? blendLayers(state, changed, notes)
+            if (!blend) state.showPlayback(null);
+            const active = blend ? sampleAction(state, notes) : null;
+            const rotation = blend ? blendLayers(state, changed, notes, active)
                 : Group.all.find(group => group.name === o.profile.sockets?.camera)?.mesh?.rotation;
             const aimClip = o.profile.layers.find(l => l.role === 'aim').clip;
-            const aim = blend ? o.aim : Number([aimClip, 'weapon.aim_fire'].includes(Animation.selected?.name));
-            updateCamera(state, rotation, aim);
+            const fit = active?.fit ?? 1;
+            const aim = blend ? o.aim * fit : Number([aimClip, 'weapon.aim_fire'].includes(Animation.selected?.name));
+            const carry = updateCamera(state, rotation, aim, active?.camera);
             model.matrixAutoUpdate = false;
             const groups = rigGroups(o.profile.root);
             state.refreshBones(groups);
             model.updateMatrixWorld(true);
-            const weight = handWeight(o);
+            const weight = handWeight(o) * fit;
             for (const side of sides)
                 state.hands[side] = fitHand(model, groups, changed, o[side], weight);
             state.reportHands();
             if (!state.orbit) model.matrix.premultiply(display);
+            if (carry) model.matrix.premultiply(carry);
             model.updateMatrixWorld(true);
             const socket = resolveSocket(groups, view.camPers, o, notes);
             const align = !state.orbit && aim && socket;
             if (align) fitSocket(state, socket, aim);
+            const gun = !state.orbit && active?.gun;
+            if (gun) kickItem(model, o, gun);
             const label = socket ? socket.source + ' · ' + socket.name : 'authored pose';
             const info = state.orbit ? 'Orbit rig · first-person alignment paused' :
                 'Fit ' + (socket ? Math.round(aim * 100) : 0) + '% · ' + label;
@@ -1137,7 +1392,7 @@
             if (state.status.textContent !== status) state.status.textContent = status;
             drawSocket(state.cueAxes, view.camPers, state.previewCue(view.camPers));
             drawSocket(state.axes, view.camPers, o.gizmo && socket &&
-                (align ? resolveSocket(groups, view.camPers, o, []) : socket));
+                (align || gun ? resolveSocket(groups, view.camPers, o, []) : socket));
             for (const side of sides)
                 drawHand(state.guides[side], view, model, o.handGuides && state.hands[side]);
             return saved.render.apply(view, args);
@@ -1263,8 +1518,8 @@
         title: 'RoA First Person View',
         author: 'Raiders of ARCs',
         icon: 'videocam',
-        description: 'Preview Minecraft hand targets, two-bone IK, socket alignment, layer blends and camera animation in AzureLib projects.',
-        version: '1.7.0',
+        description: 'Preview first-person actions, recoil, hand targets, two-bone IK, socket alignment and camera animation in AzureLib projects.',
+        version: '1.8.0',
         min_version: '5.2.0',
         variant: 'both',
         onload() {

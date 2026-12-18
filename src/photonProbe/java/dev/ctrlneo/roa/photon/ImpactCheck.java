@@ -24,7 +24,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.List;
 
-/** Packaged solely in the isolated prototype verification jar. */
+/** Packaged solely in the instrumented client verification jar. */
 @EventBusSubscriber(modid = Roa.MODID, value = Dist.CLIENT)
 public final class ImpactCheck {
     private static boolean done;

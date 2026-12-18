@@ -26,7 +26,7 @@ def motionRun = { String name, String mode, List artifacts, String expected, Str
     def marker = dir.map { it.file('verified.txt') }
     def log = dir.map { it.file('logs/latest.log') }
     def reject = expected == 'incompatible'
-    def photonTest = role in ['Owner', 'Observer'] && providers.gradleProperty('photonPrototype').isPresent()
+    def photonTest = role in ['Owner', 'Observer']
     def stage = tasks.register("stage${name.capitalize()}", Sync) {
         from artifacts
         into dir.map { it.dir('mods') }
@@ -40,7 +40,7 @@ def motionRun = { String name, String mode, List artifacts, String expected, Str
         systemProperty 'motionprobe.version', expected
         systemProperty 'motionprobe.mode', mode
         if (photonTest) systemProperty 'motionprobe.photon', 'true'
-        if (name == 'motionClient' && providers.gradleProperty('photonPrototype').isPresent())
+        if (name == 'motionClient')
             systemProperty 'motionprobe.impactProjects', file('art/vfx/impact').absolutePath
         if (photonTest && providers.gradleProperty('photonCapture').isPresent())
             systemProperty 'motionprobe.capture', 'true'
@@ -146,24 +146,22 @@ def motionRun = { String name, String mode, List artifacts, String expected, Str
 }
 
 def host = tasks.named('jar')
-if (providers.gradleProperty('photonPrototype').isPresent()) {
-    sourceSets.create('photonProbe') {
-        compileClasspath += sourceSets.photon.output + sourceSets.photon.compileClasspath
-    }
-    def packaged = host.flatMap { it.archiveFile }
-    host = tasks.register('photonProbeHost', Jar) {
-        destinationDirectory = layout.buildDirectory.dir('motion-checks/fixtures')
-        archiveFileName = 'roa-photon-probe.jar'
-        from(zipTree(packaged))
-        from(sourceSets.photon.output)
-        from(sourceSets.photonProbe.output)
-    }
+// ImpactCheck exercises package-private render state. Only the instrumented clients need it.
+sourceSets.create('photonProbe') {
+    compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
 }
-motionRun('motionClient', 'client', [host, probe], ctrlmotion_version)
+def packaged = host.flatMap { it.archiveFile }
+def checkedClient = tasks.register('photonProbeHost', Jar) {
+    destinationDirectory = layout.buildDirectory.dir('motion-checks/fixtures')
+    archiveFileName = 'roa-photon-probe.jar'
+    from(zipTree(packaged))
+    from(sourceSets.photonProbe.output)
+}
+motionRun('motionClient', 'client', [checkedClient, probe], ctrlmotion_version)
 motionRun('motionServer', 'gameTestServer', [host, probe], ctrlmotion_version)
 
 motionRun('motionHost', 'gameTestServer', [host, probe], ctrlmotion_version, 'Host')
-motionRun('motionOwner', 'client', [host, probe], ctrlmotion_version, 'Owner')
+motionRun('motionOwner', 'client', [checkedClient, probe], ctrlmotion_version, 'Owner')
 motionRun('motionObserver', 'client', [host, probe], ctrlmotion_version, 'Observer')
 tasks.register('checkMotionPeers') {
     group = 'verification'

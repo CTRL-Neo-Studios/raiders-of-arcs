@@ -14,6 +14,8 @@ A Minecraft 1.21.1 NeoForge gun mod inspired by ARC Raiders, featuring realistic
 
 - **NeoForge 21.1.268** - Mod loader
 - **AzureLib 3.2.11** - 3D model animation library
+- **Photon 2.2.13** - Visual effects runtime and editor, includes KilaGraph
+- **LDLib2 2.2.51** - Required library for the effects integration
 - **MixinExtras** - Enhanced mixin capabilities
 - **Java 21** - Language version
 
@@ -33,7 +35,7 @@ A Minecraft 1.21.1 NeoForge gun mod inspired by ARC Raiders, featuring realistic
 
 ## First-person animation
 
-RoA bundles [CtrlMotion](ctrlmotion/) as a separate NeoForge mod inside the RoA JAR. Install RoA and AzureLib together. Leave the standalone CtrlMotion JAR out of the mods folder when using this bundle.
+RoA bundles [CtrlMotion](ctrlmotion/) as a separate NeoForge mod inside the RoA JAR. Install RoA, AzureLib, [Photon](https://modrinth.com/mod/photon-editor/version/nnAJpwl4) and [LDLib2](https://modrinth.com/mod/ldlib/version/DrfVVKAZ) on the server and every client. Choose the NeoForge builds for Minecraft 1.21.1. Gradle resolves all three external dependencies for development. Leave the standalone CtrlMotion JAR out of the mods folder when using this bundle.
 
 Run `gradlew.bat build` for the normal headless checks. Before distributing a build, run `gradlew.bat checkMotionRelease` with Java 21 and a graphical desktop. This also tests version selection, starts a dedicated GameTest server, then opens and closes a test client. The runs use `build/motion-checks/` and leave development saves alone. The conflict test deliberately triggers a NeoForge loading error and checks its cause.
 
@@ -104,7 +106,7 @@ An absent optional clip is allowed. A muted loop keeps advancing at zero weight.
 
 ### First-person visual effects
 
-To try [Photon effect profiles](plans/first-person-effects.md#photon-effect-profiles), run `./gradlew.bat -PphotonPrototype runClient`. Edit [Rattler's bindings](src/photon/resources/assets/roa/weapon_fx/rattler.json) to assign effects to animation markers and sockets. Hold the item in first person and run `/weaponfx` to list its effects or `/weaponfx preview eject_smoke` to try one. Open the [flash, cartridge and trail projects](art/vfx/rattler) with `/photon_editor` in creative single-player.
+To preview [Photon effect profiles](plans/first-person-effects.md#photon-effect-profiles), run `./gradlew.bat runClient`. Edit [Rattler's bindings](src/photon/resources/assets/roa/weapon_fx/rattler.json) to assign effects to animation markers and sockets. Hold the item in first person and run `/weaponfx` to list its effects or `/weaponfx preview eject_smoke` to try one. Open the [flash, cartridge and trail projects](art/vfx/rattler) with `/photon_editor` in creative single-player.
 
 For Kettle, open the [steam projects](art/vfx/kettle) and [effect bindings](src/photon/resources/assets/roa/weapon_fx/kettle.json). Try `/weaponfx preview bottle_steam` to isolate the puff, then reload to see it travel from the moving bottle nozzle. The [Kettle guide](plans/first-person-effects.md#kettle-steam) covers timing, color and export.
 
@@ -112,11 +114,11 @@ Use `/weaponfx trail` while holding either item to preview its trail. The [proje
 
 Look at a block within reach and run `/weaponfx impact` to preview its particles and cooling decal locally. Kettle and Rattler share a [material table](src/photon/resources/assets/roa/impact_profiles/standard.json). Open the [impact projects](art/vfx/impact) in Photon to edit sparks, chips, dust, splinters, soil or shards. The [impact guide](plans/first-person-effects.md#block-impacts-and-cooling-decals) covers material matching, glow timing, export and client settings.
 
-Both items show the Photon flash and smoke burst in both F5 views and for nearby players using the prototype. Set `"visibility": ["first_person", "third_person"]` on a fire binding to opt in. Omitting the field keeps it first-person-only. [World playback and limits](plans/first-person-effects.md#third-person-and-multiplayer-effects) explains how the two views share an event.
+Both items show the Photon flash and smoke burst in both F5 views and for nearby players. Set `"visibility": ["first_person", "third_person"]` on a fire binding to opt in. Omitting the field keeps it first-person-only. [World playback and limits](plans/first-person-effects.md#third-person-and-multiplayer-effects) explains how the two views share an event.
 
 Kettle and Rattler bind the `action_start` marker on their fire layer to the `muzzle` socket. Move the empty `roa_muzzle` group in Blockbench to change the effect origin. Export the geometry after moving a group. Change the marker time or selected socket in **Sockets & markers**, then export the rig profile.
 
-The flash follows the animated pivot. A single smoke particle leaves that position in world space, subject to Minecraft's particle settings. Under `[accessibility]` in `roa-client.toml`, set `flashStrength` from 0 to 1 (default 0.85) or disable `firstPersonSmoke` independently. The built-in effects stay local to the owner's first-person view. Photon uses the same accessibility settings in both views.
+The flash follows the animated pivot. Smoke leaves that position in world space, subject to Minecraft's particle settings. Under `[accessibility]` in `roa-client.toml`, set `flashStrength` from 0 to 1 (default 0.85) or disable `firstPersonSmoke` independently. Use `/weaponfx off` for simpler built-in visuals and `/weaponfx on` to restore Photon. Both dependencies remain required. Photon uses the same accessibility settings in both views.
 
 The separate `shell_eject` marker emits one spinning brass shell per animation run. It uses the `eject` socket at 0.05 seconds on Kettle and 0.03333 seconds on Rattler. In **RoA Preview → Sockets & markers**, select the fire clip and jump to that cue. Move or rotate the empty `roa_eject` group to change the origin or direction, then export the geometry. To retime it, replace the marker and export the profile. Use `/ctrlmotion sockets` in Minecraft to check the binding.
 
@@ -212,6 +214,7 @@ If an older pinned camera button shows guides without a panel, turn it off using
 - **Sockets & markers** (v1.7.0) displays the selected socket's axes while the section is open. Choose a bone, name it and click **Bind socket**. Select the animation, scrub to the desired time, enter a marker name and click **Add at playhead**. Choose **None** for an unbound cue. **Jump to** pauses at the selected marker and shows its socket. Save via **Rig profile → Export**. These edits stay in the profile and leave the model and keyframes unchanged.
 - **Selected clip** follows Blockbench playback and scrubbing. The profile's aim clip and `weapon.aim_fire` use full aim alignment. Use this mode for editing individual clips, including reload.
 - **Blend layers** samples idle, sprint and aim in profile order with their masks at the timeline time. Sliders represent the effective pose weights. Drag either slider or click **Idle**, **Sprint** or **Aim** for a preset. The selected animation and keyframes stay unchanged. Missing clips are reported in the panel.
+- **[Actions](#previewing-actions)** (v1.8.0) plays shots, reloads and unholsters over the current blend. You can compare authored fire with procedural gun and camera kick at any ADS weight.
 - **[Hands & IK](#previewing-hand-targets)** shows both wrist positions, hand targets and elbow bends. Use **Orbit rig** to see outside the first-person frame.
 - **Pivot** defaults to `roa_aim` for positional centering. Enable **Show socket axes** to see the gold pivot, white eye ring, red right, green up and blue forward directions. At full alignment the forward line can appear as a point. Reduce ADS to inspect it from an angle.
 - **Host socket** and **Optic override** let you choose groups under `transform` and enter the X, Y and Z components of `eye_offset` (model pixels), `forward` and `up`. Choose **None** to disable either binding. The status shows which binding resolved. Invalid axes and missing groups fall back in the [game's order](#oriented-sockets-and-optics).
@@ -220,6 +223,17 @@ If an older pinned camera button shows guides without a panel, turn it off using
 For a quick Kettle comparison, click **Aim**, enable **Show socket axes** and choose `roa_aim` under **Host socket**. Set the optic bone to the same group and its eye Y to 1. Move ADS from 100% to 50% to see the offset during the blend. Switch the optic back to **None** to compare the host.
 
 Optic overrides, framing, global Fit and pose sliders are preview-only. Enter equipped component values manually. The plugin checks bindings against the open project. Check exported assets, input transitions and procedural effects in Minecraft.
+
+### Previewing actions
+
+Open Ferro, click **Aim**, then click **Actions → Fire**. Both **Authored fire** and **Procedural** start enabled. Try **Speed → 0.25×** and drag the action time slider to pause at peak kick. Toggle either source while paused to compare them at the same instant. The action has its own clock and leaves the Blockbench playhead and keyframes alone.
+
+- **Authored fire** samples the rig profile's fire clip and bone mask. Ferro's mask lets the weapon and arms kick while the parent keeps the aiming pose. For partial ADS, adjust the aim slider before firing.
+- **Procedural recoil** sets pitch and signed yaw per shot, plus separate strength, rise and return for the gun and camera. Full ADS halves procedural kick. **Camera & framing → Motion** switches both sources of camera movement on or off. Use first person with guides enabled to see the camera move.
+- **Auto** repeats at the chosen RPM. Each shot restarts the authored clip and adds to any recoil still settling. **Cease** lets the last shot finish. **Stop** clears the action immediately.
+- **Reload** and **Unholster** use the profile's clips when available. To preview a particular reload variant, select its clip first. Switch back to **Selected clip** for normal timeline editing.
+
+Recoil settings are local to the project preview and stay out of rig exports. The defaults are 2° pitch, +0.5° yaw and 400 RPM. Enter weapon values manually for comparisons. The preview uses repeatable shots and does not read live Minecraft stats or randomize recoil.
 
 ### Previewing hand targets
 
