@@ -50,7 +50,7 @@ All paths in this table are relative to [`src/main/resources/assets/roa/`](src/m
 | `geo/item/weapons/<id>.geo.json` | Exported bones, parentage and pivots. Enable **Export Empty Groups** so sockets and camera survive. |
 | `animations/item/weapons/<id>.animation.json` | Runtime clip names, loop modes, lengths and channels. Saving the project alone does not update this file. |
 | `textures/item/weapons/<id>.png` | Runtime texture. Preserve UVs and any existing embedded texture when working on motion. |
-| `models/item/<id>.json` | Minecraft display transforms. RoA Preview reads `display.firstperson_righthand` when activated on desktop. |
+| `models/item/<id>.json` | Raw AzureLib display export. Gradle restores the Blockbench Y values in the runtime copy. RoA Preview uses the open project's right-hand Display slot. |
 | `ctrlmotion/rigs/<id>.json` | Version 1 rig. Asset paths, layer order, masks, transitions, sockets, markers and hands. Export separately from the project. |
 
 For a new playable weapon, follow the item builder in [RoaItems](src/main/java/dev/ctrlneo/roa/foundation/RoaItems.java). `.gunRenderer()` supplies the registration used by [RoaRigProfiles](src/main/java/dev/ctrlneo/roa/foundation/client/RoaRigProfiles.java). A profile by itself can be previewed in Blockbench. It does not create an item.
@@ -97,7 +97,7 @@ Keep the flash emissive and the smoke and brass naturally lit. Kettle has a whit
 5. For asset changes run `.\gradlew.bat processResources` and press **F3+T** in the dev client. Restart for Java changes. Verify a registered item in game with `/ctrlmotion layers`, `/ctrlmotion sockets` and `/ctrlmotion dump`. An invalid profile keeps the last valid profile. Check the log if edits seem ignored.
 6. Test rapid aim reversals, sprint into aim, firing during partial ADS, reload cancellation, switching between two copies, F5 mid-reload and F3+T. First-person clips stay out of third person. Expect crossbow hold at rest and aim, lowered arms during sprint or reload. Third-person Photon effects can be enabled separately.
 
-**If the whole gun shifts after a plugin reload**, inspect the item display before moving bones. Toggle RoA First Person off and on to reread the item JSON. Check any override under **View → RoA First Person Settings**. Ferro's authored idle already positions it. Its Blockbench right-hand translation `[0, 8, 0]` exports to `[0, 0, 0]` because the installed AzureLib exporter subtracts 8 from Y. Check each weapon's own resting pose before applying an offset.
+**If the whole gun shifts after a plugin reload**, inspect the item display before moving bones. Toggle RoA First Person off and on to refresh the live Display transform. Clear any override under **View → RoA First Person Settings**. Ferro's authored idle already positions it, so its first-person right-hand slot stays at identity. The AzureLib exporter subtracts 8 from explicit Y translations. Gradle restores them during `processResources` and leaves omitted translations alone. Follow the [item display workflow](README.md#item-displays) and avoid adding a second correction in the project, clips or renderer.
 
 For automated checks run `.\gradlew.bat checkAnimationPlayback` and the [Node preview tests](README.md#testing-the-preview). Report which files changed, which beats or settings changed, what was checked and what still needs visual review. Automated matrix checks cannot judge weight or clipping.
 

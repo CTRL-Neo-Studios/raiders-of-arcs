@@ -50,7 +50,7 @@ for (const clip of bb.animations) {
         track.interpolate = channel => track[channel];
     }
 }
-const project = {model_3d: model, save_path: path};
+const project = {model_3d: model, save_path: path, display_settings:bb.display};
 const last = {};
 const toolbar = {
     children: ['_', {id: 'roa_kettle_view', click() { assert.fail('Stale toolbar action'); }}, {id: 'roa_item_settings'}],
@@ -541,10 +541,31 @@ toggle();
 toggle();
 assert.equal(field('mode').value, 'blend');
 muzzle.elements.forEach((v, i) => near(v, idleMuzzle.elements[i]));
-// AzureLib's display exporter subtracts eight from authored Y.
-const [x,y,z] = ferro.display.firstperson_righthand.translation;
-const item = JSON.parse(fs.readFileSync('src/main/resources/assets/roa/models/item/ferro.json'));
-assert.deepEqual([x,y-8,z], item.display.firstperson_righthand.translation);
+// Unsaved Display edits must win over the sibling file. An omitted hand slot
+// (Ferro) must stay at identity, while an explicit export gets its 8px back.
+toggle();
+Project.display_settings = {...ferro.display, firstperson_righthand:{translation:[0,2,0]}};
+toggle();
+view.render();
+near(muzzle.elements[13], idleMuzzle.elements[13] + 2);
+let dialog;
+globalThis.Dialog = class { constructor(opts) { dialog = opts; } show() {} };
+actions.roa_item_settings.click();
+const override = {display:{firstperson_righthand:{translation:[0,-6,0]}}};
+dialog.onConfirm({item:{content:JSON.stringify(override)}, raw:true, zoom:.8, strength:1});
+view.render();
+near(muzzle.elements[13], idleMuzzle.elements[13] + 2);
+dialog.onConfirm({item:{content:JSON.stringify(override)}, raw:false, zoom:.8, strength:1});
+view.render();
+near(muzzle.elements[13], idleMuzzle.elements[13] - 6);
+const ferroExport = fs.readFileSync('src/main/resources/assets/roa/models/item/ferro.json', 'utf8');
+dialog.onConfirm({item:{content:ferroExport}, raw:true, zoom:.8, strength:1});
+view.render();
+near(muzzle.elements[13], idleMuzzle.elements[13]);
+Project.display_settings = ferro.display;
+dialog.onConfirm({automatic:true, zoom:.8, strength:1});
+view.render();
+near(muzzle.elements[13], idleMuzzle.elements[13]);
 parentMesh.position.copy(parentMesh.fix_position);
 parentMesh.rotation.copy(parentMesh.fix_rotation);
 Animation.selected = selected;

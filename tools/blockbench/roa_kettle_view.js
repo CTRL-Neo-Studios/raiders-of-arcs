@@ -818,24 +818,9 @@
     }
 
     function itemDisplay() {
-        const custom = overrides.get(Project)?.display;
-        if (custom) return custom;
-        // Desktop reads the sibling Minecraft item model once per toggle.
-        // Unsaved and web projects can use Display or explicitly choose a JSON.
-        const path = (Project.save_path || '').replace(/\\/g, '/');
-        const match = path.match(/^(.*)\/geo\/item\/weapons\/([^/]+)\.bbmodel$/i);
-        if (match && typeof Filesystem !== 'undefined' && isApp) {
-            let display;
-            Filesystem.readFile([match[1] + '/models/item/' + match[2] + '.json'], {errorbox:false}, files => {
-                try {
-                    display = JSON.parse(files[0].content).display?.firstperson_righthand;
-                } catch {
-                    Blockbench.showQuickMessage('Could not read the item model. Using Display settings.');
-                }
-            });
-            if (display) return display;
-        }
-        return Project.display_settings?.firstperson_righthand || {};
+        // Use the live Display slot. The sibling JSON still has the exporter's
+        // Y adjustment until Gradle processes it and can lag unsaved edits.
+        return overrides.get(Project)?.display ?? Project.display_settings?.firstperson_righthand ?? {};
     }
 
     function settings() {
@@ -846,18 +831,21 @@
             title: 'RoA First Person Settings',
             form: {
                 item: {label: 'Item model override', type: 'file', extensions: ['json'], readtype: 'text', return_as: 'file'},
+                raw: {label: 'Override is a raw AzureLib export', type: 'checkbox', value: true},
                 automatic: {label: 'Clear previous override', type: 'checkbox', value: false},
                 zoom: {label: 'Aim FOV multiplier', type: 'number', min: .1, max: 1, step: .01, value: current.zoom ?? .8},
                 strength: {label: 'Camera motion', type: 'range', min: 0, max: 1, step: .01, value: current.strength ?? 1}
             },
-            onConfirm({item, automatic, zoom, strength}) {
+            onConfirm({item, raw, automatic, zoom, strength}) {
                 let display = automatic ? undefined : current.display;
                 if (item) {
                     try {
-                        display = JSON.parse(item.content).display?.firstperson_righthand;
-                        if (!display) throw Error();
+                        const model = JSON.parse(item.content);
+                        if (!model.display && model.parent !== 'builtin/entity') throw Error();
+                        display = model.display?.firstperson_righthand ?? {};
+                        if (raw && display.translation) display.translation[1] += 8;
                     } catch {
-                        Blockbench.showQuickMessage('Choose an item JSON with display.firstperson_righthand.');
+                        Blockbench.showQuickMessage('Choose a Minecraft item display JSON.');
                         return false;
                     }
                 }
@@ -1519,7 +1507,7 @@
         author: 'Raiders of ARCs',
         icon: 'videocam',
         description: 'Preview first-person actions, recoil, hand targets, two-bone IK, socket alignment and camera animation in AzureLib projects.',
-        version: '1.8.0',
+        version: '1.9.0',
         min_version: '5.2.0',
         variant: 'both',
         onload() {

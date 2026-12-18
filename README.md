@@ -33,11 +33,20 @@ A Minecraft 1.21.1 NeoForge gun mod inspired by ARC Raiders, featuring realistic
 - **No invulnerability frames** - Guns can rapid-fire without damage cooldowns
 - **Physics-based projectiles** - Range-based gravity simulation
 
+## Item displays
+
+Use the **Display** tab in Blockbench for all AzureLib weapons and ammo. Set each view where you want it, including the inventory GUI. Leave a default slot empty if it needs no transform.
+
+1. Save the project and export the AzureLib item model to `assets/roa/models/item/<id>.json`. Keep the matching `<id>.geo.json` and `<id>.bbmodel` together under `geo/item/<category>/`.
+2. Run `gradlew.bat processResources` and press **F3+T** in a running development client. Normal builds do the same conversion automatically.
+
+The AzureLib Blockbench exporter subtracts 8 from explicit Y translations. Leave the exported JSON untouched. Gradle restores those 8 pixels in the runtime copy for matching `builtin/entity` models and resolves bare particle texture names. Omitted translations stay at zero. Both renderers use `useNewOffset(true)`. For a resource pack, use the processed JSON under `build/resources/main/assets/roa/models/item/`.
+
 ## Ammo models
 
 Open the [AzureLib ammo projects](src/main/resources/assets/roa/geo/item/ammo/) in Blockbench. Export each `.geo.json` beside its `.bbmodel`, save the [texture](src/main/resources/assets/roa/textures/item/ammo/) at 64 × 64 pixels or smaller, and export the [item display JSON](src/main/resources/assets/roa/models/item/) with parent `builtin/entity`. Use the same item ID for all four files. The static renderer uses the same AzureLib display offset as the weapons. Ammo stacks need no animator or per-stack animation ID.
 
-The [Minecraft inventory preview](art/ammo/preview.png) shows heavy, medium and light ammo above the energy clip, launcher ammo and shotgun ammo. Run `gradlew.bat runMotionClient` to render a fresh copy at `build/motion-checks/motionClient/ammo.png` after resource reload.
+The [Minecraft inventory preview](art/ammo/preview.png) shows heavy, medium and light ammo above the energy clip, launcher ammo and shotgun ammo. Run `gradlew.bat runMotionClient` to check the loaded display heights against the saved projects and render `ammo.png` and `weapons.png` in `build/motion-checks/motionClient/` after resource reload.
 
 ## First-person animation
 
@@ -258,7 +267,7 @@ Selected reload clips keep their authored hand motion. Draw restores fitting ove
 
 Select the **roa_camera** root group in the Outliner and keyframe its **Rotation** in degrees. X controls pitch, Y controls yaw, and Z controls roll. Keep it separate from the item hierarchy. Match the first and last poses of looping clips. When exporting geometry, keep **Export Empty Groups** enabled so the camera bone survives export.
 
-On desktop, opening the preview for `geo/item/weapons/<name>.bbmodel` reads `models/item/<name>.json` under the same namespace. Toggle the preview off and on after changing the item JSON. The fallback is the project's right-hand Display transform, then identity. **View → RoA First Person Settings** lets you pick another item JSON and adjust aim zoom and camera strength for this project until you close it.
+RoA Preview v1.9.0 reads the open project's **Display → First Person Right** transform, including unsaved edits. Toggle the preview off and on to refresh it. **View → RoA First Person Settings** lets you override the display with a different item JSON. Leave **Override is a raw AzureLib export** checked for source exports. Uncheck it for processed Minecraft JSON. Clear the override to resume using the project's Display settings.
 
 The preview uses a 16:9 frame, the AzureLib renderer offset and a 70° vertical field of view. The default aim multiplier of 0.8 blends with ADS for a 56° field of view at full weight.
 

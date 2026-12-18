@@ -1,5 +1,6 @@
 package dev.ctrlneo.motionprobe;
 
+import com.google.gson.JsonParser;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -100,7 +101,7 @@ public final class ClientCheck {
         if (reload != null) reload.join();
         verify("kettle", true);
         verify("rattler", false);
-        verifyAmmo(mc);
+        verifyItems(mc);
         if (reload == null) {
             // Force one handle back to legacy defaults. Both existing renderer factories
             // must see their resource profiles again once the listener has run.
@@ -113,7 +114,7 @@ public final class ClientCheck {
         }
     }
 
-    private static void verifyAmmo(Minecraft mc) {
+    private static void verifyItems(Minecraft mc) {
         String[] names = {"heavy_ammo", "medium_ammo", "light_ammo", "energy_clip", "launcher_ammo", "shotgun_ammo"};
         for (String name : names) {
             var stack = BuiltInRegistries.ITEM.getOptional(id(name)).orElseThrow().getDefaultInstance();
@@ -136,11 +137,32 @@ public final class ClientCheck {
                 throw new AssertionError("Cannot read " + texture, e);
             }
         }
-        renderAmmoPreview(mc, names);
+        renderItemPreview(mc, names, "ammo", 370);
+        // Allow the ends of long barrels to extend a little beyond the slot.
+        renderItemPreview(mc, new String[]{"kettle", "rattler", "ferro"}, "weapons", 300);
     }
 
-    private static void renderAmmoPreview(Minecraft mc, String[] names) {
-        var target = new TextureTarget(1200, 800, true, Minecraft.ON_OSX);
+    private static void verifyDisplay(Minecraft mc, String folder, String name, ItemStack stack) throws IOException {
+        var model = mc.getItemRenderer().getModel(stack, null, null, 0);
+        try (var reader = mc.getResourceManager().openAsReader(id("geo/item/" + folder + "/" + name + ".bbmodel"))) {
+            var display = JsonParser.parseReader(reader).getAsJsonObject().getAsJsonObject("display");
+            for (var view : ItemDisplayContext.values()) {
+                if (view == ItemDisplayContext.NONE) continue;
+                var slot = display.getAsJsonObject(view.getSerializedName());
+                // Minecraft inherits the opposite hand when a left-hand slot is absent.
+                if (slot == null && (view == ItemDisplayContext.FIRST_PERSON_LEFT_HAND
+                        || view == ItemDisplayContext.THIRD_PERSON_LEFT_HAND)) continue;
+                var translation = slot == null ? null : slot.getAsJsonArray("translation");
+                float expected = translation == null ? 0 : translation.get(1).getAsFloat();
+                float actual = model.getTransforms().getTransform(view).translation.y() * 16;
+                if (Math.abs(expected - actual) > .0051f)
+                    throw new AssertionError(name + " " + view + " Y expected " + expected + ", got " + actual);
+            }
+        }
+    }
+
+    private static void renderItemPreview(Minecraft mc, String[] names, String folder, int slotSize) {
+        var target = new TextureTarget(1200, 400 * ((names.length + 2) / 3), true, Minecraft.ON_OSX);
         RenderSystem.backupProjectionMatrix();
         try {
             target.setClearColor(0.125f, 0.14f, 0.16f, 1);
@@ -151,20 +173,21 @@ public final class ClientCheck {
             var buffers = mc.renderBuffers().bufferSource();
             for (int i = 0; i < names.length; i++) {
                 var stack = BuiltInRegistries.ITEM.getOptional(id(names[i])).orElseThrow().getDefaultInstance();
+                verifyDisplay(mc, folder, names[i], stack);
                 var pose = new PoseStack();
                 pose.translate(200 + 400 * (i % 3), 200 + 400 * (i / 3), 0);
-                pose.scale(370, -370, 370);
+                pose.scale(slotSize, -slotSize, slotSize);
                 mc.getItemRenderer().renderStatic(stack, ItemDisplayContext.GUI, LightTexture.FULL_BRIGHT,
                         OverlayTexture.NO_OVERLAY, pose, buffers, null, 0);
             }
             buffers.endBatch();
             if (reload != null) {
                 try (var snap = Screenshot.takeScreenshot(target)) {
-                    snap.writeToFile(new File("ammo.png"));
+                    snap.writeToFile(new File(folder + ".png"));
                 }
             }
         } catch (IOException e) {
-            throw new AssertionError("Cannot save the ammo preview", e);
+            throw new AssertionError("Cannot verify the " + folder + " display", e);
         } finally {
             RenderSystem.restoreProjectionMatrix();
             target.destroyBuffers();
