@@ -35,9 +35,11 @@ public final class ImpactCheck {
     public static void tick(ClientTickEvent.Post event) {
         var mc = Minecraft.getInstance();
         if (done || !mc.isGameLoadFinished() || mc.getOverlay() != null) return;
-        String projects = System.getProperty("motionprobe.impactProjects");
+        String projects = System.getProperty("motionprobe.fxProjects");
         if (projects != null) {
-            verifyProjects(Path.of(projects));
+            verifyProjects(Path.of(projects), "impact", List.of("chips", "dust", "shards", "soil", "sparks", "splinters"));
+            verifyProjects(Path.of(projects), "ferro", List.of("muzzle_fire", "muzzle_burst_smoke",
+                    "muzzle_residue_smoke", "cartridge_eject_smoke", "tracer"));
             done = true;
             return;
         }
@@ -81,20 +83,20 @@ public final class ImpactCheck {
         if (marks.size() != expected) throw new AssertionError("Expected " + expected + " marks, got " + marks.size());
     }
 
-    private static void verifyProjects(Path root) {
-        for (String name : List.of("chips", "dust", "shards", "soil", "sparks", "splinters")) {
+    private static void verifyProjects(Path root, String folder, List<String> names) {
+        for (String name : names) {
             var project = new FXProject();
             try {
-                project.deserializeNBT(RegistryAccess.EMPTY, NbtIo.read(root.resolve(name + ".fxproj")));
+                project.deserializeNBT(RegistryAccess.EMPTY, NbtIo.read(root.resolve(folder).resolve(name + ".fxproj")));
             } catch (IOException ex) {
                 throw new UncheckedIOException(ex);
             }
-            var id = ResourceLocation.fromNamespaceAndPath(Roa.MODID, "impact/" + name);
+            var id = ResourceLocation.fromNamespaceAndPath(Roa.MODID, folder + "/" + name);
             var game = FXHelper.getFX(id);
             if (!project.getKnownAs().contains(id) || game == null ||
                     !project.getFx().serializeNBT(RegistryAccess.EMPTY).equals(game.serializeNBT(RegistryAccess.EMPTY)))
                 throw new AssertionError("Project and game export differ for " + id);
         }
-        LogUtils.getLogger().info("Verified six Photon impact projects against the loaded effects");
+        LogUtils.getLogger().info("Verified {} Photon {} projects against the loaded effects", names.size(), folder);
     }
 }

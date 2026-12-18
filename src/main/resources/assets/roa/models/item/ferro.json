@@ -30,13 +30,6 @@
         0.6
       ]
     },
-    "firstperson_righthand": {
-      "translation": [
-        0,
-        0,
-        0
-      ]
-    },
     "firstperson_lefthand": {
       "translation": [
         3.75,
@@ -119,6 +112,6 @@
     }
   },
   "textures": {
-    "particle": "roa:item/weapons/ferro"
+    "particle": "ferro"
   }
 }

@@ -1,0 +1,144 @@
+{
+  "credit": "Made with Blockbench",
+  "parent": "builtin/entity",
+  "texture_size": [
+    64,
+    64
+  ],
+  "display": {
+    "thirdperson_righthand": {
+      "rotation": [
+        62,
+        20,
+        0
+      ],
+      "translation": [
+        0,
+        -8.5,
+        1
+      ],
+      "scale": [
+        0.52,
+        0.52,
+        0.52
+      ]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [
+        62,
+        20,
+        0
+      ],
+      "translation": [
+        0,
+        -8.5,
+        1
+      ],
+      "scale": [
+        0.52,
+        0.52,
+        0.52
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        75.27,
+        -80.57,
+        70.98
+      ],
+      "translation": [
+        -3.75,
+        -5.5,
+        0
+      ],
+      "scale": [
+        0.64,
+        0.64,
+        0.64
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        75.26999999999998,
+        -80.57000000000016,
+        70.98000000000002
+      ],
+      "translation": [
+        -2.75,
+        -5,
+        0
+      ],
+      "scale": [
+        0.64,
+        0.64,
+        0.64
+      ]
+    },
+    "ground": {
+      "translation": [
+        0,
+        -7.5,
+        0
+      ],
+      "scale": [
+        0.54,
+        0.54,
+        0.54
+      ]
+    },
+    "gui": {
+      "rotation": [
+        28,
+        -33,
+        0
+      ],
+      "translation": [
+        -0.1335,
+        -6.38,
+        0
+      ],
+      "scale": [
+        0.981,
+        0.981,
+        0.981
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        -90,
+        -180,
+        0
+      ],
+      "translation": [
+        0,
+        -8.75,
+        0
+      ],
+      "scale": [
+        0.86,
+        0.86,
+        0.86
+      ]
+    },
+    "on_shelf": {
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        -8,
+        3.25
+      ],
+      "scale": [
+        1.5,
+        1.5,
+        1.5
+      ]
+    }
+  },
+  "textures": {
+    "particle": "heavy_ammo"
+  }
+}

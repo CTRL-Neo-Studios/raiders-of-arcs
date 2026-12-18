@@ -1,28 +1,28 @@
 {
   "version": 1,
   "impacts": "roa:standard",
-  "tracer": "roa:rattler/tracer",
+  "tracer": "roa:ferro/tracer",
   "tracer_socket": "muzzle",
   "effects": {
     "flash": {
       "layer": "fire", "event": "action_start", "socket": "muzzle",
       "visibility": ["first_person", "third_person"],
-      "type": "flash", "fx": "roa:rattler/muzzle_fire"
+      "type": "flash", "exposure_color": "#351e0b", "fx": "roa:ferro/muzzle_fire"
     },
     "burst": {
       "layer": "fire", "event": "action_start", "socket": "muzzle",
       "visibility": ["first_person", "third_person"],
-      "type": "smoke", "fx": "roa:rattler/muzzle_burst_smoke",
-      "orientation": "camera", "roll": 45
+      "type": "smoke", "fx": "roa:ferro/muzzle_burst_smoke",
+      "orientation": "camera", "roll": 22.5
     },
     "eject_smoke": {
       "layer": "reload", "event": "shell_eject", "socket": "eject",
-      "type": "smoke", "fx": "roa:rattler/cartridge_eject_smoke",
+      "type": "smoke", "fx": "roa:ferro/cartridge_eject_smoke",
       "direction": [0, 0, 1]
     },
     "residual": {
       "layer": "fire", "event": "action_start", "socket": "muzzle",
-      "type": "smoke", "fx": "roa:rattler/muzzle_residue_smoke",
+      "type": "smoke", "fx": "roa:ferro/muzzle_residue_smoke",
       "orientation": "world", "release_delay_ticks": 30, "follow_ticks": 60
     }
   }

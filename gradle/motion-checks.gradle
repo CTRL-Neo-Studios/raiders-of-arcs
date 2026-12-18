@@ -41,7 +41,7 @@ def motionRun = { String name, String mode, List artifacts, String expected, Str
         systemProperty 'motionprobe.mode', mode
         if (photonTest) systemProperty 'motionprobe.photon', 'true'
         if (name == 'motionClient')
-            systemProperty 'motionprobe.impactProjects', file('art/vfx/impact').absolutePath
+            systemProperty 'motionprobe.fxProjects', file('art/vfx').absolutePath
         if (photonTest && providers.gradleProperty('photonCapture').isPresent())
             systemProperty 'motionprobe.capture', 'true'
         if (role) {

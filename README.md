@@ -33,6 +33,12 @@ A Minecraft 1.21.1 NeoForge gun mod inspired by ARC Raiders, featuring realistic
 - **No invulnerability frames** - Guns can rapid-fire without damage cooldowns
 - **Physics-based projectiles** - Range-based gravity simulation
 
+## Ammo models
+
+Open the [AzureLib ammo projects](src/main/resources/assets/roa/geo/item/ammo/) in Blockbench. Export each `.geo.json` beside its `.bbmodel`, save the [texture](src/main/resources/assets/roa/textures/item/ammo/) at 64 × 64 pixels or smaller, and export the [item display JSON](src/main/resources/assets/roa/models/item/) with parent `builtin/entity`. Use the same item ID for all four files. The static renderer uses the same AzureLib display offset as the weapons. Ammo stacks need no animator or per-stack animation ID.
+
+The [Minecraft inventory preview](art/ammo/preview.png) shows heavy, medium and light ammo above the energy clip, launcher ammo and shotgun ammo. Run `gradlew.bat runMotionClient` to render a fresh copy at `build/motion-checks/motionClient/ammo.png` after resource reload.
+
 ## First-person animation
 
 RoA bundles [CtrlMotion](ctrlmotion/) as a separate NeoForge mod inside the RoA JAR. Install RoA, AzureLib, [Photon](https://modrinth.com/mod/photon-editor/version/nnAJpwl4) and [LDLib2](https://modrinth.com/mod/ldlib/version/DrfVVKAZ) on the server and every client. Choose the NeoForge builds for Minecraft 1.21.1. Gradle resolves all three external dependencies for development. Leave the standalone CtrlMotion JAR out of the mods folder when using this bundle.
@@ -110,7 +116,9 @@ To preview [Photon effect profiles](plans/first-person-effects.md#photon-effect-
 
 For Kettle, open the [steam projects](art/vfx/kettle) and [effect bindings](src/photon/resources/assets/roa/weapon_fx/kettle.json). Try `/weaponfx preview bottle_steam` to isolate the puff, then reload to see it travel from the moving bottle nozzle. The [Kettle guide](plans/first-person-effects.md#kettle-steam) covers timing, color and export.
 
-Use `/weaponfx trail` while holding either item to preview its trail. The [projectile trail guide](plans/first-person-effects.md#projectile-trails) covers the Photon curves, export and per-item binding.
+Ferro has its own [Photon projects](art/vfx/ferro/) and [bindings](src/photon/resources/assets/roa/weapon_fx/ferro.json). While holding Ferro, try `/weaponfx preview flash` and `/weaponfx preview burst` separately. See [Ferro's effect settings](plans/first-person-effects.md#ferro-heavy-shot) for timing and export.
+
+Use `/weaponfx trail` while holding any of the three items to preview its trail. The [projectile trail guide](plans/first-person-effects.md#projectile-trails) covers the Photon curves, export and per-item binding.
 
 Look at a block within reach and run `/weaponfx impact` to preview its particles and cooling decal locally. Kettle and Rattler share a [material table](src/photon/resources/assets/roa/impact_profiles/standard.json). Open the [impact projects](art/vfx/impact) in Photon to edit sparks, chips, dust, splinters, soil or shards. The [impact guide](plans/first-person-effects.md#block-impacts-and-cooling-decals) covers material matching, glow timing, export and client settings.
 

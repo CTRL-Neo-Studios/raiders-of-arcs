@@ -49,6 +49,18 @@ For example, this profile plays one puff on the support hand on each visible spr
 - For smoke and particles, `follow_ticks` keeps the emitter attached while emitted particles remain in world space. Omit it for a one-shot. An optional `release_delay_ticks` waits for attack release, then delays the start. Pressing attack again interrupts the plume. Durations use 20 ticks per second.
 - The profile replaces default marker effects for that item. Omit a binding to skip it, or use an empty `effects` object to suppress all effects. An item without a profile keeps RoA's built-in visuals. F3+T reloads the profiles. Invalid JSON retains the last valid profile if one exists. An invalid socket or effect disables only its binding until reload.
 
+### Ferro heavy shot
+
+Open the [Ferro projects](../art/vfx/ferro/) in `/photon_editor`. Export **FX (Definition Only)** under the same name in [fx/ferro](../src/photon/resources/assets/roa/fx/ferro/). Edit the [Ferro sprites](../src/photon/resources/assets/roa/textures/fx/ferro/) independently of Rattler. Run `.\gradlew.bat processResources` and press F3+T. The isolated `.\gradlew.bat runMotionClient` check compares all five projects against the packaged definitions.
+
+| Project | Intent and controls |
+| --- | --- |
+| `muzzle_fire` | Three animated axial sheets with four frames each and a perpendicular crown. The longest sheet has a start size of 0.79 along X, up from Rattler's 0.375. Tune the front burst separately for ADS. The [binding](../src/photon/resources/assets/roa/weapon_fx/ferro.json) sets warm exposure to `#351e0b`. |
+| `muzzle_burst_smoke` | Eight puffs at ignition, four more two ticks later. Each has a start size of 0.225 and lasts 10–16 ticks. The ring expands and thins under world lighting. |
+| `muzzle_residue_smoke` | After 30 ticks of trigger release the emitter follows the socket for 60 ticks. Released wisps drift in world space. |
+| `cartridge_eject_smoke` | A brief vent through the open breech on the reload marker `shell_eject`. The animated `spent_case` supplies the brass. |
+| `tracer` | A wider warm ribbon from the muzzle. Impacts still use the shared material table. |
+
 ### Kettle steam
 
 [Kettle's profile](../src/photon/resources/assets/roa/weapon_fx/kettle.json) uses four white flash layers and a pale tracer. On flash bindings, `exposure_color` controls how much each screen color channel brightens in first person. Kettle uses equal channels (`#1c1c1c`). Rattler uses the warm default (`#281608`). Edit the flash sprites and gradients in Photon to change the flash itself. Kettle shares Rattler's cartridge model and has its own ejection smoke.

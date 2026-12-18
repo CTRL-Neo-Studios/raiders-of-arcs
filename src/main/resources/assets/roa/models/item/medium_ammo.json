@@ -1,0 +1,139 @@
+{
+  "credit": "Made with Blockbench",
+  "parent": "builtin/entity",
+  "texture_size": [
+    64,
+    64
+  ],
+  "display": {
+    "thirdperson_righthand": {
+      "rotation": [
+        62,
+        20,
+        0
+      ],
+      "translation": [
+        0,
+        -8.5,
+        1
+      ],
+      "scale": [
+        0.52,
+        0.52,
+        0.52
+      ]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [
+        62,
+        20,
+        0
+      ],
+      "translation": [
+        0,
+        -8.5,
+        1
+      ],
+      "scale": [
+        0.52,
+        0.52,
+        0.52
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        39.06,
+        -75.43,
+        34.05
+      ],
+      "translation": [
+        -4.5,
+        -5.5,
+        0
+      ],
+      "scale": [
+        0.64,
+        0.64,
+        0.64
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        39.059999999999945,
+        -75.42999999999984,
+        34.05000000000018
+      ],
+      "translation": [
+        -2.75,
+        -5.5,
+        0
+      ],
+      "scale": [
+        0.64,
+        0.64,
+        0.64
+      ]
+    },
+    "ground": {
+      "scale": [
+        0.54,
+        0.54,
+        0.54
+      ]
+    },
+    "gui": {
+      "rotation": [
+        31,
+        -26,
+        0
+      ],
+      "translation": [
+        -1.8656,
+        -6.48,
+        0
+      ],
+      "scale": [
+        1.2068,
+        1.2068,
+        1.2068
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        -90,
+        -180,
+        0
+      ],
+      "translation": [
+        1,
+        -9.75,
+        0
+      ],
+      "scale": [
+        0.86,
+        0.86,
+        0.86
+      ]
+    },
+    "on_shelf": {
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "translation": [
+        0,
+        -8,
+        -0.5
+      ],
+      "scale": [
+        1.5,
+        1.5,
+        1.5
+      ]
+    }
+  },
+  "textures": {
+    "particle": "medium_ammo"
+  }
+}

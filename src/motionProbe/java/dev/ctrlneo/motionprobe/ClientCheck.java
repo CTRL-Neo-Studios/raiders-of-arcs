@@ -1,6 +1,10 @@
 package dev.ctrlneo.motionprobe;
 
+import com.mojang.blaze3d.pipeline.TextureTarget;
+import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexSorting;
 import dev.ctrlneo.ctrlmotion.api.SocketBinding;
 import dev.ctrlneo.ctrlmotion.api.client.AnimationLayer;
 import dev.ctrlneo.ctrlmotion.api.client.MotionItemRenderer;
@@ -18,6 +22,9 @@ import mod.azure.azurelib.common.model.cache.AzBakedModelCache;
 import mod.azure.azurelib.common.render.item.AzItemRendererRegistry;
 import mod.azure.azurelib.common.util.client.RenderUtils;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemDisplayContext;
@@ -35,6 +42,8 @@ import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
+import java.io.File;
+import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -91,6 +100,7 @@ public final class ClientCheck {
         if (reload != null) reload.join();
         verify("kettle", true);
         verify("rattler", false);
+        verifyAmmo(mc);
         if (reload == null) {
             // Force one handle back to legacy defaults. Both existing renderer factories
             // must see their resource profiles again once the listener has run.
@@ -100,6 +110,65 @@ public final class ClientCheck {
             finished = true;
             MotionProbe.passed();
             mc.stop();
+        }
+    }
+
+    private static void verifyAmmo(Minecraft mc) {
+        String[] names = {"heavy_ammo", "medium_ammo", "light_ammo", "energy_clip", "launcher_ammo", "shotgun_ammo"};
+        for (String name : names) {
+            var stack = BuiltInRegistries.ITEM.getOptional(id(name)).orElseThrow().getDefaultInstance();
+            var model = mc.getItemRenderer().getModel(stack, null, null, 0);
+            var renderer = Objects.requireNonNull(AzItemRendererRegistry.getOrNull(stack.getItem()), name + " renderer");
+            var geometry = id("geo/item/ammo/" + name + ".geo.json");
+            var texture = id("textures/item/ammo/" + name + ".png");
+            if (!model.isCustomRenderer() || !geometry.equals(renderer.config().modelLocation(stack))
+                    || !texture.equals(renderer.config().textureLocation(stack)))
+                throw new AssertionError("Wrong AzureLib item binding for " + name);
+            var baked = Objects.requireNonNull(AzBakedModelCache.getInstance().getNullable(geometry), name + " geometry");
+            Objects.requireNonNull(baked.getBoneOrNull("transform"), name + " root");
+            if (baked.getBonesByName().values().stream().noneMatch(bone -> !bone.getMeshes().isEmpty()))
+                throw new AssertionError("Missing cartridge or cell meshes for " + name);
+            try (var stream = mc.getResourceManager().open(texture);
+                 var image = NativeImage.read(stream)) {
+                if (image.getWidth() > 64 || image.getHeight() > 64)
+                    throw new AssertionError("Ammo texture exceeds 64x64 for " + name);
+            } catch (IOException e) {
+                throw new AssertionError("Cannot read " + texture, e);
+            }
+        }
+        renderAmmoPreview(mc, names);
+    }
+
+    private static void renderAmmoPreview(Minecraft mc, String[] names) {
+        var target = new TextureTarget(1200, 800, true, Minecraft.ON_OSX);
+        RenderSystem.backupProjectionMatrix();
+        try {
+            target.setClearColor(0.125f, 0.14f, 0.16f, 1);
+            target.clear(Minecraft.ON_OSX);
+            target.bindWrite(true);
+            RenderSystem.setProjectionMatrix(new Matrix4f().setOrtho(0, target.width, target.height, 0, -10000, 10000),
+                    VertexSorting.ORTHOGRAPHIC_Z);
+            var buffers = mc.renderBuffers().bufferSource();
+            for (int i = 0; i < names.length; i++) {
+                var stack = BuiltInRegistries.ITEM.getOptional(id(names[i])).orElseThrow().getDefaultInstance();
+                var pose = new PoseStack();
+                pose.translate(200 + 400 * (i % 3), 200 + 400 * (i / 3), 0);
+                pose.scale(370, -370, 370);
+                mc.getItemRenderer().renderStatic(stack, ItemDisplayContext.GUI, LightTexture.FULL_BRIGHT,
+                        OverlayTexture.NO_OVERLAY, pose, buffers, null, 0);
+            }
+            buffers.endBatch();
+            if (reload != null) {
+                try (var snap = Screenshot.takeScreenshot(target)) {
+                    snap.writeToFile(new File("ammo.png"));
+                }
+            }
+        } catch (IOException e) {
+            throw new AssertionError("Cannot save the ammo preview", e);
+        } finally {
+            RenderSystem.restoreProjectionMatrix();
+            target.destroyBuffers();
+            mc.getMainRenderTarget().bindWrite(true);
         }
     }
 

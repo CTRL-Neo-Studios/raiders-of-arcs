@@ -5949,7 +5949,7 @@
 				{
 					"name": "roa_aim",
 					"parent": "parent",
-					"pivot": [-0.50282, 8.785, 7.5]
+					"pivot": [-0.5, 8.725, 7.5]
 				},
 				{
 					"name": "roa_camera",

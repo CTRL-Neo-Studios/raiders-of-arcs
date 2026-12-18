@@ -1,0 +1,139 @@
+{
+  "credit": "Made with Blockbench",
+  "parent": "builtin/entity",
+  "texture_size": [
+    64,
+    64
+  ],
+  "display": {
+    "thirdperson_righthand": {
+      "rotation": [
+        62,
+        20,
+        0
+      ],
+      "translation": [
+        0,
+        -10.25,
+        1
+      ],
+      "scale": [
+        0.52,
+        0.52,
+        0.52
+      ]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [
+        62,
+        20,
+        0
+      ],
+      "translation": [
+        0,
+        -10.25,
+        1
+      ],
+      "scale": [
+        0.52,
+        0.52,
+        0.52
+      ]
+    },
+    "firstperson_righthand": {
+      "rotation": [
+        48.41,
+        -77.78,
+        43.67
+      ],
+      "translation": [
+        -3.75,
+        -5.5,
+        0
+      ],
+      "scale": [
+        0.64,
+        0.64,
+        0.64
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        48.409999999999854,
+        -77.7800000000002,
+        43.67000000000007
+      ],
+      "translation": [
+        -4.25,
+        -5.5,
+        0
+      ],
+      "scale": [
+        0.64,
+        0.64,
+        0.64
+      ]
+    },
+    "ground": {
+      "translation": [
+        0,
+        -7.25,
+        0
+      ],
+      "scale": [
+        0.54,
+        0.54,
+        0.54
+      ]
+    },
+    "gui": {
+      "rotation": [
+        31,
+        -32,
+        0
+      ],
+      "translation": [
+        -0.5737,
+        -7.19,
+        0
+      ],
+      "scale": [
+        0.9519,
+        0.9519,
+        0.9519
+      ]
+    },
+    "fixed": {
+      "rotation": [
+        0,
+        -180,
+        0
+      ],
+      "translation": [
+        0,
+        -6.75,
+        0
+      ],
+      "scale": [
+        0.86,
+        0.86,
+        0.86
+      ]
+    },
+    "on_shelf": {
+      "translation": [
+        0,
+        -6,
+        6.5
+      ],
+      "scale": [
+        1.5,
+        1.5,
+        1.5
+      ]
+    }
+  },
+  "textures": {
+    "particle": "shotgun_ammo"
+  }
+}

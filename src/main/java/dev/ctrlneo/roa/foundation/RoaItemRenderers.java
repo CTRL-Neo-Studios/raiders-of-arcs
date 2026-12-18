@@ -1,9 +1,10 @@
 package dev.ctrlneo.roa.foundation;
 
+import dev.ctrlneo.roa.foundation.client.renderer.AmmoItemRenderer;
+import dev.ctrlneo.roa.foundation.data.structures.AmmoType;
 import mod.azure.azurelib.common.animation.cache.AzIdentityRegistry;
 import mod.azure.azurelib.common.render.item.AzItemRenderer;
 import mod.azure.azurelib.common.render.item.AzItemRendererRegistry;
-import net.minecraft.world.item.Item;
 import net.neoforged.neoforge.registries.DeferredItem;
 
 import java.util.ArrayList;
@@ -28,8 +29,11 @@ public class RoaItemRenderers {
     }
 
     public static void register() {
-        RENDERERS.forEach(entry -> {
-            AzItemRendererRegistry.register(entry.renderer, entry.mainItem.get());
-        });
+        RENDERERS.forEach(entry -> AzItemRendererRegistry.register(entry.renderer, entry.mainItem.get()));
+
+        // Static ammo stacks don't need the per-stack animation IDs assigned to weapons.
+        for (var ammo : AmmoType.values()) {
+            AzItemRendererRegistry.register(ammo.getItem(), () -> new AmmoItemRenderer(ammo.getDeferredItem().getId()));
+        }
     }
 }
